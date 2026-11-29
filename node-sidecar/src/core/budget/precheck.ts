@@ -74,10 +74,17 @@ function amountItem(input: PrecheckInput, amount: number | undefined): BudgetPre
   const details: string[] = [];
   let bad = false; let compared = 0;
   const unread = docs.filter((d) => ['receipt', 'invoice', 'quote'].includes(d.kind) && d.amount === undefined);
+  // 거래명세서·세금계산서는 영수증과 같은 거래의 다른 증빙이라 영수증 합계에 더하지 않고 따로 견준다
+  const inv = docs.filter((d) => d.kind === 'invoice').reduce((n, d) => n + (d.amount ?? 0), 0);
   if (amount && rec) {
     compared++;
-    if (rec !== amount) { bad = true; details.push(`영수증·명세서 합계 ${won(rec)}원이 지출 금액 ${won(amount)}원과 다릅니다 (차이 ${won(Math.abs(rec - amount))}원).`); }
-    else details.push(`영수증·명세서 합계가 지출 금액 ${won(amount)}원과 같습니다.`);
+    if (rec !== amount) { bad = true; details.push(`영수증 합계 ${won(rec)}원이 지출 금액 ${won(amount)}원과 다릅니다 (차이 ${won(Math.abs(rec - amount))}원).`); }
+    else details.push(`영수증 합계가 지출 금액 ${won(amount)}원과 같습니다.`);
+  }
+  if (amount && inv) {
+    compared++;
+    if (inv !== amount) { bad = true; details.push(`거래명세서·세금계산서 합계 ${won(inv)}원이 지출 금액 ${won(amount)}원과 다릅니다 (차이 ${won(Math.abs(inv - amount))}원).`); }
+    else details.push(`거래명세서·세금계산서 합계가 지출 금액 ${won(amount)}원과 같습니다.`);
   }
   if (amount && quo) {
     compared++;
@@ -86,7 +93,7 @@ function amountItem(input: PrecheckInput, amount: number | undefined): BudgetPre
   }
   if (rec && quo) {
     compared++;
-    if (rec > quo) { bad = true; details.push(`영수증·명세서 합계 ${won(rec)}원이 견적 합계 ${won(quo)}원보다 ${won(rec - quo)}원 많습니다.`); }
+    if (rec > quo) { bad = true; details.push(`영수증 합계 ${won(rec)}원이 견적 합계 ${won(quo)}원보다 ${won(rec - quo)}원 많습니다.`); }
   }
   if (unread.length) { bad = true; details.push(`금액을 읽지 못한 서류 ${unread.length}개: ${unread.slice(0, 3).map((d) => d.name + (d.page ? ` ${d.page}쪽` : '')).join(', ')}${unread.length > 3 ? ' 등' : ''}. 원본을 확인하세요.`); }
   if (!amount) details.push('지출 금액이 비어 있어 서류 금액과 견주지 못했습니다.');

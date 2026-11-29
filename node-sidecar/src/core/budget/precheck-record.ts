@@ -78,7 +78,7 @@ export function precheckMarkdown(r: BudgetPrecheckRecord): string {
   if (r.memo) L.push(`- 메모: ${cell(r.memo)}`);
   L.push('', '## 2. 넣은 서류', '', '| 서류 | 종류 | 금액 | 날짜 |', '| --- | --- | --- | --- |');
   for (const d of r.docs) L.push(`| ${cell(d.name + (d.page ? ` ${d.page}쪽` : ''))} | ${cell(d.label)} | ${d.amount !== undefined ? `${won(d.amount)}원` : '-'} | ${cell(d.date)} |`);
-  if (r.receipts_total || r.quotes_total) L.push('', `영수증·명세서 합계 ${won(r.receipts_total)}원 · 견적 합계 ${won(r.quotes_total)}원`);
+  if (r.receipts_total || r.quotes_total) L.push('', `영수증 합계 ${won(r.receipts_total)}원 · 견적 합계 ${won(r.quotes_total)}원`);
   const banks = r.docs.filter((d) => d.kind === 'bank' && (d.account || d.holder));
   if (banks.length) {
     L.push('', '## 3. 지급할 곳 (계좌번호 중간 3자리를 가림)', '');

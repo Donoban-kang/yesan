@@ -16,6 +16,12 @@ const PAY_KINDS = new Set(["claim"]);
 /** 처음 금액으로 쓸 이름 붙은 금액 (지급 총액) */
 const PAY_TOTAL = new Set(["총지급액", "지급액"]);
 
+/** 중심 서류(엔진이 금액·목적을 읽은 서류)의 이름: 엔진과 같은 차례로 공문 → 계획서 → 품의서·신청서 → 계좌 사본이 아닌 첫 서류 */
+export function mainLabel(bundle: BudgetBundle): string {
+  const d = (["letter", "plan", "request"] as const).map((k) => bundle.docs.find((x) => x.kind === k)).find(Boolean) ?? bundle.docs.find((x) => x.kind !== "bank");
+  return !d || d.kind === "letter" ? "공문" : d.label;
+}
+
 const where = (d: BudgetBundle["docs"][number]) => `${d.label} · ${d.name}${d.page ? ` ${d.page}쪽` : ""}`;
 
 /** 금액 후보 (같은 금액은 앞의 것 하나만) */
@@ -26,11 +32,12 @@ export function amountChoices(bundle: BudgetBundle): AmountChoice[] {
   for (const d of docs) if (PAY_KINDS.has(d.kind) && d.amount) list.push({ value: d.amount, label: `${d.label} 합계`, tip: `${where(d)}에서 읽은 합계입니다.` });
   // 2. 이름 붙은 지급 총액 (강사료 지급 명세의 총지급액 등)
   for (const d of docs) for (const x of d.amounts ?? []) if (PAY_TOTAL.has(x.label)) list.push({ value: x.value, label: x.label, tip: `${where(d)}: "${x.source}"` });
-  // 3. 영수증·명세서 합계, 견적 합계
-  if (bundle.receipts_total > 0) list.push({ value: bundle.receipts_total, label: "영수증·명세서 합계", tip: "넣은 영수증·거래명세서·세금계산서 금액을 더한 값입니다." });
+  // 3. 영수증 합계(영수증만, 거래명세서·세금계산서는 같은 거래의 다른 증빙이라 더하지 않음), 견적 합계
+  if (bundle.receipts_total > 0) list.push({ value: bundle.receipts_total, label: "영수증 합계", tip: "넣은 영수증 금액을 더한 값입니다. 거래명세서·세금계산서는 더하지 않습니다." });
   if (bundle.quotes_total > 0) list.push({ value: bundle.quotes_total, label: "견적 합계", tip: "넣은 견적서 금액을 더한 값입니다." });
-  // 4. 공문에서 찾은 금액
-  for (const x of bundle.analysis.amounts.slice(0, 5)) list.push({ value: x.value, label: "공문", tip: `공문에서 찾은 금액: "${x.source}"` });
+  // 4. 중심 서류(공문, 없으면 계획서·품의서)에서 찾은 금액
+  const main = mainLabel(bundle);
+  for (const x of bundle.analysis.amounts.slice(0, 5)) list.push({ value: x.value, label: main, tip: `${main}에서 찾은 금액: "${x.source}"` });
   // 5. 그 밖의 이름 붙은 금액 (실지급액·소득세·지방소득세·강사료·일비·식비·숙박비·운임·공급가액·세액 등)
   for (const d of docs) for (const x of d.amounts ?? []) if (!PAY_TOTAL.has(x.label)) list.push({ value: x.value, label: x.label, tip: `${where(d)}: "${x.source}"` });
   // 6. 다른 서류 하나하나의 금액 (품의서·신청서의 예정 금액, 영수증 한 장 등)
@@ -39,7 +46,7 @@ export function amountChoices(bundle: BudgetBundle): AmountChoice[] {
   return list.filter((x) => x.value > 0 && !seen.has(x.value) && (seen.add(x.value), true));
 }
 
-/** 처음에 넣을 금액: 지급 서류 총액 → 이름 붙은 지급 총액 → 영수증·명세서 합계 → 공문 금액 */
+/** 처음에 넣을 금액: 지급 서류 총액 → 이름 붙은 지급 총액 → 영수증 합계 → 중심 서류(공문) 금액 */
 export function initialAmount(bundle: BudgetBundle): number {
   const pay = bundle.docs.find((d) => PAY_KINDS.has(d.kind) && d.amount)?.amount;
   if (pay) return pay;

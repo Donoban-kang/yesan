@@ -873,7 +873,7 @@ export interface BudgetBundle {
   /** 중심 서류(공문, 없으면 계획서·첫 서류)로 낸 분석 */
   analysis: BudgetAnalysis;
   docs: BudgetBundleDoc[];
-  /** 영수증 합계 · 견적 합계 (읽은 것만) */
+  /** 영수증 합계(영수증만, 거래명세서·세금계산서는 더하지 않음) · 견적 합계 (읽은 것만) */
   receipts_total: number;
   quotes_total: number;
   /** 읽지 못한 파일 */

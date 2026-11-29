@@ -18,7 +18,7 @@ import { VoucherDraft } from "./VoucherDraft";
 import { GuideRefs } from "./GuideRefs";
 import { ItemTree, projectOf } from "./ItemTree";
 import { DocContent } from "./DocContent";
-import { amountChoices, initialAmount } from "./amounts";
+import { amountChoices, initialAmount, mainLabel } from "./amounts";
 import { BundleDocs, BundleSummary } from "./BundleDocs";
 import { PrecheckPanel } from "./PrecheckPanel";
 import { PrecheckHistory } from "./PrecheckHistory";
@@ -75,7 +75,7 @@ export function SpendScreen({ active }: { active: boolean }) {
     const b = await analysis.run(({ signal, onProgress }) => rpc("budget_bundle", { paths }, { signal, onProgress }));
     if (!b) return;
     const r = b.analysis;
-    // 실제 쓴 돈을 처음 금액으로: 여비 정산 신청서 합계 → 총지급액 → 영수증·명세서 합계 → 공문 금액
+    // 실제 쓴 돈을 처음 금액으로: 여비 정산 신청서 합계 → 총지급액 → 영수증 합계 → 중심 서류(공문) 금액
     const start = initialAmount(b);
     let list = r.suggestions;
     if (start && start !== r.amount) {
@@ -237,7 +237,7 @@ export function SpendScreen({ active }: { active: boolean }) {
                   {fromLetter ? (
                     <p className="kd-small kd-muted">근거: "{a.amounts[0].source}"{a.amounts[0].confidence < 0.6 && " · 확실하지 않으니 공문과 견줘 확인하세요"}</p>
                   ) : chosen ? (
-                    <p className="kd-small kd-muted">근거: {chosen.label} · {chosen.tip}{a.amount && a.amount !== amount ? ` (공문 금액은 ${won(a.amount)}원)` : ""}</p>
+                    <p className="kd-small kd-muted">근거: {chosen.label} · {chosen.tip}{a.amount && a.amount !== amount && bundle ? ` (${mainLabel(bundle)} 금액은 ${won(a.amount)}원)` : ""}</p>
                   ) : amount > 0 ? (
                     <p className="kd-small kd-muted">직접 적은 금액입니다.</p>
                   ) : null}

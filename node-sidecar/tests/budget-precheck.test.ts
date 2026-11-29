@@ -76,6 +76,17 @@ describe('금액 일치', () => {
     expect(a.status).toBe('check');
     expect(a.details.join(' ')).toContain('120,000원');
   });
+  it('같은 거래의 영수증과 세금계산서는 따로 견준다 (더해서 두 배로 보지 않는다)', () => {
+    const p = buildPrecheck(make([doc('receipt', { amount: 1_980_000 }), doc('invoice', { amount: 1_980_000 })], {}, {}, { receipts: 1_980_000 }));
+    const a = byId(p, 'amount');
+    expect(a.status).toBe('ok');
+    expect(a.details.join(' ')).toContain('거래명세서·세금계산서 합계가 지출 금액 1,980,000원과 같습니다');
+  });
+  it('세금계산서만 있어도 지출 금액과 견준다', () => {
+    const a = byId(buildPrecheck(make([doc('invoice', { amount: 2_000_000 })])), 'amount');
+    expect(a.status).toBe('check');
+    expect(a.details.join(' ')).toContain('20,000원');
+  });
   it('금액을 못 읽은 서류가 있으면 확인 필요, 견줄 것이 없으면 점검 못함', () => {
     expect(byId(buildPrecheck(make([doc('receipt')])), 'amount').status).toBe('check');
     expect(byId(buildPrecheck(make([doc('letter')])), 'amount').status).toBe('na');

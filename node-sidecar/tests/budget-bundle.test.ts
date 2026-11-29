@@ -83,7 +83,15 @@ describe('묶음 읽기 (RPC)', () => {
     expect(r.receipts_total).toBe(300_000);
     expect(r.quotes_total).toBe(300_000);
     expect(r.payees).toEqual([{ bank: '국민은행', account: '1002-345-678901', holder: '가온강연연구소', from: '계좌.txt' }]);
-    expect(r.notes.join(' ')).toMatch(/영수증·명세서 합계 300,000원이 공문 금액 900,000원과 다릅니다/);
+    expect(r.notes.join(' ')).toMatch(/영수증 합계 300,000원이 공문 금액 900,000원과 다릅니다/);
+  }, 30_000);
+
+  it('영수증 합계는 영수증만 더한다: 같은 거래의 세금계산서를 더해 두 번 세지 않는다', async () => {
+    const put = (name: string, lines: string[]) => { const f = join(env.work, name); writeFileSync(f, lines.join('\n')); return f; };
+    const bill = ['전자세금계산서', '공급자 가온베이커리', '공급가액 272,727', '세액 27,273', '합계금액 300,000'];
+    const r = await call('budget_bundle', { paths: [put('구매 공문.txt', LETTER), put('영수증2.txt', RECEIPT), put('세금계산서.txt', bill)], year: 2026 });
+    expect(r.docs.map((d: { kind: string; amount?: number }) => [d.kind, d.amount])).toEqual([['letter', undefined], ['receipt', 300_000], ['invoice', 300_000]]);
+    expect(r.receipts_total).toBe(300_000);
   }, 30_000);
 
   it('원인행위서 꼴이어도 결의서 칸 읽기는 하지 않는다, 읽지 못한 파일은 실패 목록에', async () => {

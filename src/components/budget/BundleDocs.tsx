@@ -55,7 +55,7 @@ export function BundleSummary({ bundle }: { bundle: BudgetBundle }) {
       )}
       {(bundle.receipts_total > 0 || bundle.quotes_total > 0) && (
         <dl className="kd-dl">
-          {bundle.receipts_total > 0 && <div><dt>영수증·명세서 합계</dt><dd className="kd-num">{won(bundle.receipts_total)}원</dd></div>}
+          {bundle.receipts_total > 0 && <div><dt>영수증 합계</dt><dd className="kd-num">{won(bundle.receipts_total)}원</dd></div>}
           {bundle.quotes_total > 0 && <div><dt>견적 합계</dt><dd className="kd-num">{won(bundle.quotes_total)}원</dd></div>}
         </dl>
       )}
