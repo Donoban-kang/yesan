@@ -9,7 +9,7 @@ import { formatOf } from '../files/format.js';
 import { analyzeDoc } from './index.js';
 import { readBudgetDoc } from './read-doc.js';
 import { extractPage, numOf, readPageLines, brnOf, dateOf } from './evidence.js';
-import { BUNDLE_LABEL, bankInfo, classifyDoc } from './bundle-kinds.js';
+import { BUNDLE_LABEL, bankInfo, classifyDoc, labeledAmounts } from './bundle-kinds.js';
 
 /** 한 번에 넣는 파일 수 (스캔 PDF 는 파일마다 30쪽까지) */
 export const MAX_BUNDLE_FILES = 20;
@@ -74,7 +74,12 @@ export async function budgetBundle(p: { paths: string[]; year?: number }, signal
   const docs: BudgetBundleDoc[] = units.map((u) => {
     const d: BudgetBundleDoc = { path: u.path, name: basename(u.path), ...(u.page ? { page: u.page } : {}), kind: u.kind, label: BUNDLE_LABEL[u.kind], ...(u.ocr ? { ocr: true } : {}) };
     if (u.kind === 'bank') Object.assign(d, bankInfo(u.lines));
-    else if (['receipt', 'quote', 'invoice', 'claim', 'inspection'].includes(u.kind)) Object.assign(d, amountOf(u.lines, u.page ?? 1));
+    else if (['receipt', 'quote', 'invoice', 'claim', 'inspection', 'request'].includes(u.kind)) Object.assign(d, amountOf(u.lines, u.page ?? 1));
+    // 공문(중심 서류 분석이 금액을 따로 읽음)·계좌 사본 말고는 이름 붙은 금액을 모두 (총지급액·소득세 등, ② 금액 후보)
+    if (u.kind !== 'bank' && u.kind !== 'letter') {
+      const named = labeledAmounts(u.lines);
+      if (named.length) d.amounts = named.slice(0, 12);
+    }
     return d;
   });
 
