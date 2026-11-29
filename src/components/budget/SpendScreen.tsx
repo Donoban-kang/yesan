@@ -18,6 +18,7 @@ import { VoucherDraft } from "./VoucherDraft";
 import { GuideRefs } from "./GuideRefs";
 import { ItemTree, projectOf } from "./ItemTree";
 import { DocContent } from "./DocContent";
+import { amountChoices, initialAmount } from "./amounts";
 import { BundleDocs, BundleSummary } from "./BundleDocs";
 import { PrecheckPanel } from "./PrecheckPanel";
 import { PrecheckHistory } from "./PrecheckHistory";
@@ -74,8 +75,8 @@ export function SpendScreen({ active }: { active: boolean }) {
     const b = await analysis.run(({ signal, onProgress }) => rpc("budget_bundle", { paths }, { signal, onProgress }));
     if (!b) return;
     const r = b.analysis;
-    // 영수증·명세서가 있으면 실제 쓴 돈(그 합계)을 처음 금액으로. 없으면 공문에서 찾은 금액
-    const start = b.receipts_total > 0 ? b.receipts_total : r.amount ?? 0;
+    // 실제 쓴 돈을 처음 금액으로: 여비 정산 신청서 합계 → 총지급액 → 영수증·명세서 합계 → 공문 금액
+    const start = initialAmount(b);
     let list = r.suggestions;
     if (start && start !== r.amount) {
       // 엔진은 공문 금액으로 추천했다 → 잔액 충분·부족을 처음 금액으로 다시 본다 (실패하면 엔진 추천 그대로)
@@ -148,16 +149,11 @@ export function SpendScreen({ active }: { active: boolean }) {
     }
   };
 
-  /** 금액 후보: 실제 쓴 돈(영수증·명세서 합계, 견적 합계)을 먼저, 그 뒤 공문에서 찾은 금액. 같은 금액은 한 번만 */
-  const candidates = useMemo(() => {
-    if (!a) return [];
-    const list: Array<{ value: number; label: string; tip: string }> = [];
-    if (bundle?.receipts_total) list.push({ value: bundle.receipts_total, label: "영수증·명세서 합계", tip: "넣은 영수증·거래명세서·세금계산서 금액을 더한 값입니다. 실제 지출한 금액이면 이것을 고르세요." });
-    if (bundle?.quotes_total) list.push({ value: bundle.quotes_total, label: "견적 합계", tip: "넣은 견적서 금액을 더한 값입니다." });
-    for (const x of a.amounts.slice(0, 5)) list.push({ value: x.value, label: "", tip: `공문에서 찾은 금액: "${x.source}"` });
-    const seen = new Set<number>();
-    return list.filter((x) => x.value > 0 && !seen.has(x.value) && (seen.add(x.value), true));
-  }, [a, bundle]);
+  /** 금액 후보: 여비 정산 신청서 합계·총지급액·영수증 합계·공문 금액·소득세 등 서류에서 읽은 여러 금액 (같은 금액은 한 번만) */
+  const candidates = useMemo(() => (bundle ? amountChoices(bundle) : []), [bundle]);
+  /** 지금 금액이 어느 후보인지 (근거 줄) */
+  const chosen = candidates.find((x) => x.value === amount);
+  const fromLetter = !!a?.amounts[0] && amount === a.amounts[0].value;
 
   const pick = () => void pickFiles({ filters: BUNDLE_FILTER, multiple: true }).then((p) => { void analyze(p); });
   const noItems = !!book && items.length === 0;
@@ -234,21 +230,24 @@ export function SpendScreen({ active }: { active: boolean }) {
                   {bundle && <BundleSummary bundle={bundle} />}
                   <label className="kd-field">
                     <span className="kd-label">금액 (원)</span>
-                    <input className="kd-input kd-amount-input" inputMode="numeric" value={amountText} data-low={!(bundle && bundle.receipts_total > 0 && amount === bundle.receipts_total) && (!a.amounts[0] || a.amounts[0].confidence < 0.6)}
+                    <input className="kd-input kd-amount-input" inputMode="numeric" value={amountText} data-low={amount <= 0 || (fromLetter && a.amounts[0].confidence < 0.6)}
                       onChange={(e) => { setAmountText(e.target.value.replace(/[^\d,]/g, "")); setConfirming(false); }}
                       onBlur={() => { const n = parseWon(amountText); setAmountText(n ? won(n) : ""); void resuggest(account, n); }} placeholder="공문에서 금액을 찾지 못했습니다. 직접 적으세요." />
                   </label>
-                  {bundle && bundle.receipts_total > 0 && amount === bundle.receipts_total ? (
-                    <p className="kd-small kd-muted">근거: 넣은 영수증·명세서 합계{a.amount && a.amount !== amount ? ` (공문 금액은 ${won(a.amount)}원)` : ""}</p>
-                  ) : a.amounts[0] && (
+                  {fromLetter ? (
                     <p className="kd-small kd-muted">근거: "{a.amounts[0].source}"{a.amounts[0].confidence < 0.6 && " · 확실하지 않으니 공문과 견줘 확인하세요"}</p>
-                  )}
+                  ) : chosen ? (
+                    <p className="kd-small kd-muted">근거: {chosen.label} · {chosen.tip}{a.amount && a.amount !== amount ? ` (공문 금액은 ${won(a.amount)}원)` : ""}</p>
+                  ) : amount > 0 ? (
+                    <p className="kd-small kd-muted">직접 적은 금액입니다.</p>
+                  ) : null}
+                  {candidates.length > 1 && <span className="kd-small kd-muted">다른 금액으로 바꾸려면 아래에서 고르세요. 마우스를 올리면 읽은 서류와 줄이 보입니다.</span>}
                   {candidates.length > 0 && (
                     <div className="kd-amount-alt" aria-label="금액 후보">
                       {candidates.map((x) => (
                         <button key={`${x.label}#${x.value}`} type="button" className="kd-chip" aria-pressed={amount === x.value} data-tip={x.tip}
                           onClick={() => { setAmountText(won(x.value)); setConfirming(false); void resuggest(account, x.value); }}>
-                          {x.label ? `${x.label} ` : ""}{won(x.value)}원
+                          {x.label} {won(x.value)}원
                         </button>
                       ))}
                     </div>

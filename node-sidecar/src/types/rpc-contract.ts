@@ -855,6 +855,8 @@ export interface BudgetBundleDoc {
   kind: BudgetBundleKind;
   label: string;
   amount?: number;
+  /** 서류에서 읽은 이름 붙은 금액 (합계·총지급액·실지급액·소득세·지방소득세·강사료·일비 등, 줄 차례). source 는 읽은 줄 */
+  amounts?: Array<{ label: string; value: number; source: string }>;
   date?: string;
   /** 사업자 등록번호 */
   brn?: string;

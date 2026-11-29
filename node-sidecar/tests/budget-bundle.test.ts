@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { call, setupEnv } from './doc-helpers.js';
-import { bankInfo, classifyDoc } from '../src/core/budget/bundle-kinds.js';
+import { bankInfo, classifyDoc, labeledAmounts } from '../src/core/budget/bundle-kinds.js';
 
 vi.mock('../src/infra/progress.js', async (orig) => ({ ...(await orig<typeof import('../src/infra/progress.js')>()), sendProgress: vi.fn(), sendNotification: vi.fn() }));
 
@@ -17,6 +17,35 @@ const BANK = ['통장 사본', '은행명 가온은행', '국민은행', '계좌
 const INVOICE = ['전자세금계산서', '공급자 가온인쇄', '공급가액 90,000', '세액 9,000', '합계금액 99,000'];
 const QUOTE = ['견 적 서', '견적일 2026-11-20', '합계 W 300,000', '품명 다과 세트'];
 const PLAN = ['2026 교수법 특강 운영 계획(안)', '1. 목적', '교원 교수법 역량 강화', '2. 추진 개요'];
+
+describe('이름 붙은 금액 읽기 (② 금액 후보)', () => {
+  const pick = (lines: string[]) => Object.fromEntries(labeledAmounts(lines).map((x) => [x.label, x.value]));
+
+  it('여비 정산 신청서: 합계와 식비·일비·운임을 따로, 날짜·횟수는 금액으로 보지 않는다', () => {
+    expect(pick([
+      '여비 정산 신청서', '소 속 가온교육지원과 성 명 가온',
+      '합계 68,900',
+      '식비 기간 26/11/06~26/11/06 식사공제횟수 0 식비정산금 25,000',
+      '일비 기간 26/11/06~26/11/06 일비정산금 25,000',
+      '운임 일자 출발지 도착지 교통편 18,900',
+    ])).toEqual({ 합계: 68900, 식비: 25000, 일비: 25000, 운임: 18900 });
+  });
+
+  it('강사료 지급: 총지급액·소득세·지방소득세·실지급액을 한 줄에 있어도 이름마다 짝짓는다 (지방소득세 안의 소득세를 따로 세지 않음)', () => {
+    expect(pick(['강사료 지급 명세', '강사료 300,000 소득세 9,000 지방소득세 900 실지급액 290,100', '총지급액 300,000'])).toEqual({
+      강사료: 300000, 소득세: 9000, 지방소득세: 900, 실지급액: 290100, 총지급액: 300000,
+    });
+  });
+
+  it('세금계산서: 공급가액·세액·합계금액', () => {
+    expect(pick(INVOICE)).toEqual({ 공급가액: 90000, 세액: 9000, 합계: 99000 });
+  });
+
+  it('금액 없는 이름 줄·같은 이름 두 번째 줄은 건너뛴다, 읽은 줄을 근거로 남긴다', () => {
+    const r = labeledAmounts(['합계', '합계 10,000', '합계 20,000']);
+    expect(r).toEqual([{ label: '합계', value: 10000, source: '합계 10,000' }]);
+  });
+});
 
 describe('서류 종류 가르기', () => {
   it('공문·영수증·계좌 사본·세금계산서·견적서·계획서', () => {

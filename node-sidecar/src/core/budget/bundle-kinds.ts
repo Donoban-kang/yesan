@@ -59,3 +59,55 @@ export function classifyDoc(lines: string[]): BudgetBundleKind {
   if (/^1\.관련/m.test(lines.map(squash).join('\n')) || (/끝\.$/.test(t) && /\d\.\S/.test(t))) return 'letter';
   return 'other';
 }
+
+/** 금액 이름 (앞의 것이 더 좁은 이름). 지방소득세 안의 "소득세", 총지급액 안의 "지급액"은 뒷보기로 거른다 */
+const AMOUNT_LABELS: Array<[string, RegExp]> = [
+  ['총지급액', /총\s*지\s*급\s*액|지\s*급\s*총\s*액/g],
+  ['실지급액', /실\s*지\s*급\s*액|차\s*인\s*지\s*급\s*액|실\s*수\s*령\s*액/g],
+  ['지급액', /(?<![총실인]\s*)지\s*급\s*(?:금\s*)?액/g],
+  ['지방소득세', /지\s*방\s*소\s*득\s*세|주\s*민\s*세/g],
+  ['소득세', /(?<!방\s*)소\s*득\s*세/g],
+  ['강사료', /강\s*사\s*료/g],
+  ['원고료', /원\s*고\s*료/g],
+  ['수당', /수\s*당/g],
+  ['일비', /일\s*비/g],
+  ['식비', /식\s*비/g],
+  ['숙박비', /숙\s*박\s*비/g],
+  ['운임', /운\s*임|교\s*통\s*비/g],
+  ['공급가액', /공\s*급\s*가\s*액/g],
+  ['세액', /(?<!득\s*)세\s*액/g],
+  ['합계', /합\s*계|총\s*액|청\s*구\s*금\s*액|결\s*제\s*금\s*액/g],
+];
+
+const MONEY = /\d{1,3}(?:\s?,\s?\d{3})+/;
+
+export interface LabeledAmount { label: string; value: number; source: string }
+
+/** 서류 줄에서 이름 붙은 금액(합계·총지급액·실지급액·소득세·지방소득세·강사료·일비·식비·숙박비·운임 등)을 읽는다.
+ *  이름마다 그 뒤(다음 이름 앞까지)의 첫 금액(천 단위 쉼표)을 짝짓는다. 같은 이름은 처음 것만 */
+export function labeledAmounts(lines: string[]): LabeledAmount[] {
+  const out: LabeledAmount[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const hits: Array<{ label: string; start: number; end: number }> = [];
+    for (const [label, re] of AMOUNT_LABELS) {
+      for (const m of line.matchAll(re)) {
+        const start = m.index ?? 0;
+        const end = start + m[0].length;
+        if (!hits.some((h) => start < h.end && end > h.start)) hits.push({ label, start, end });
+      }
+    }
+    hits.sort((a, b) => a.start - b.start);
+    hits.forEach((h, i) => {
+      if (seen.has(h.label)) return;
+      const tail = line.slice(h.end, hits[i + 1]?.start ?? line.length);
+      // 천 단위 쉼표가 있는 수, 없으면 이름 뒤가 그 수 하나뿐일 때만 (지방소득세 900 등. 날짜·횟수와 헷갈리지 않게)
+      const m = tail.match(MONEY) ?? tail.match(/^\s*[:：]?\s*(\d{1,9})\s*원?\s*$/);
+      const value = m ? Number((m[1] ?? m[0]).replace(/[\s,]/g, '')) : 0;
+      if (!value) return;
+      seen.add(h.label);
+      out.push({ label: h.label, value, source: line.trim().slice(0, 120) });
+    });
+  }
+  return out;
+}
