@@ -135,6 +135,8 @@ export const budgetHandlers: H = {
     const docs = p.paths.map((x): BudgetBundleDoc => {
       const n = name(x);
       if (/영수증/.test(n)) return { path: x, name: n, kind: "receipt", label: "영수증", amount: 1_980_000, date: "2026-11-27", ocr: true };
+      if (/세금계산서|명세서/.test(n)) return { path: x, name: n, kind: "invoice", label: "거래명세서·세금계산서", amount: 1_980_000, date: "2026-11-27", ocr: true, amounts: [{ label: "공급가액", value: 1_800_000, source: "공급가액 1,800,000" }, { label: "세액", value: 180_000, source: "세액 180,000" }, { label: "합계", value: 1_980_000, source: "합계금액 1,980,000" }] };
+      if (/견적/.test(n)) return { path: x, name: n, kind: "quote", label: "견적서", amount: 1_980_000, date: "2026-11-20", ocr: true };
       if (/통장|계좌/.test(n)) return { path: x, name: n, kind: "bank", label: "계좌 사본", bank: "가온은행", account: "1002-345-678901", holder: "가온관광", ocr: true };
       return { path: x, name: n, kind: "letter", label: "공문" };
     });
@@ -143,7 +145,8 @@ export const budgetHandlers: H = {
     const receipts_total = docs.filter((d) => d.kind === "receipt").reduce((n, d) => n + (d.amount ?? 0), 0);
     const payees = docs.filter((d) => d.kind === "bank").map((d) => ({ bank: d.bank, account: d.account, holder: d.holder, from: d.name }));
     const notes = docs.some((d) => d.ocr) ? ["스캔 서류는 글자 읽기(OCR)로 읽어 틀릴 수 있습니다. 원본과 견줘 확인하세요."] : [];
-    return { analysis, docs, receipts_total, quotes_total: 0, failed: [], notes, payees };
+    const quotes_total = docs.filter((d) => d.kind === "quote").reduce((n, d) => n + (d.amount ?? 0), 0);
+    return { analysis, docs, receipts_total, quotes_total, failed: [], notes, payees };
   },
   budget_precheck: async (p) => {
     await wait(200);
