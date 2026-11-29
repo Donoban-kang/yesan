@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_CLAUDE_MODE ?? 'ok';
 const logFile = process.env.FAKE_LOG ?? join(tmpdir(), 'kordoc-fake-claude.jsonl');
-const log = (e) => appendFileSync(logFile, `${JSON.stringify(e)}\n`);
+// ppid: 이 가짜를 띄운 프로세스. 시험 파일들이 같은 기본 기록 파일을 함께 쓰므로, 읽는 쪽이 자기가 띄운 것만 골라 센다
+const log = (e) => appendFileSync(logFile, `${JSON.stringify({ ...e, ppid: process.ppid })}\n`);
 const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const watched = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'NODE_OPTIONS', 'KORDOC_SECRET', 'DISABLE_AUTOUPDATER', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'];
 log({ kind: 'run', pid: process.pid, args, cwd: process.cwd(), env: Object.fromEntries(watched.map((k) => [k, process.env[k] ?? null])) });

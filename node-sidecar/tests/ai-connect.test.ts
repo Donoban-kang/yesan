@@ -101,9 +101,10 @@ describe('이 PC 의 로컬 모델 서버', () => {
 });
 
 describe('구독 계정 — 앱 쪽 규칙', () => {
-  // 가짜는 자식 환경 허용 목록 때문에 FAKE_LOG 를 못 받아 기본 자리에 남긴다
+  // 가짜는 자식 환경 허용 목록 때문에 FAKE_LOG 를 못 받아 기본 자리에 남긴다.
+  // 다른 시험 파일(ai-subscription)도 같은 자리에 남기며 동시에 돌 수 있어, 이 프로세스가 띄운 기록(ppid)만 센다
   const log = join(tmpdir(), 'kordoc-fake-claude.jsonl');
-  const entries = () => (existsSync(log) ? readFileSync(log, 'utf-8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const entries = () => (existsSync(log) ? readFileSync(log, 'utf-8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.ppid === process.pid) : []);
   const runs = () => entries().filter((e) => e.kind === 'run').length;
   // 프로그램 위치는 기관 배포 설정으로만 정할 수 있다
   const cliPolicy = join(root, 'cli-policy.json');
