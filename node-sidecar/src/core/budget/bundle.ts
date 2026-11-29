@@ -89,11 +89,12 @@ export async function budgetBundle(p: { paths: string[]; year?: number }, signal
   if (main.page) analysis.name = `${analysis.name} (${main.page}쪽)`;
 
   const sum = (k: BudgetBundleKind) => docs.filter((d) => d.kind === k).reduce((n, d) => n + (d.amount ?? 0), 0);
-  const receipts_total = sum('receipt') + sum('invoice');
+  // 영수증만 더한다. 거래명세서·세금계산서는 같은 거래의 다른 증빙이라 더하면 두 번 센다(영수증 300,000 + 세금계산서 300,000 → 600,000)
+  const receipts_total = sum('receipt');
   const quotes_total = sum('quote');
   const notes: string[] = [];
   if (main.kind !== 'letter' && main.kind !== 'plan') notes.push('공문이나 계획서를 찾지 못해, 첫 서류로 금액·목적을 읽었습니다. 지출할 공문을 함께 넣으면 더 정확합니다.');
-  if (analysis.amount && receipts_total && receipts_total !== analysis.amount) notes.push(`영수증·명세서 합계 ${won(receipts_total)}원이 공문 금액 ${won(analysis.amount)}원과 다릅니다. 금액을 확인하세요.`);
+  if (analysis.amount && receipts_total && receipts_total !== analysis.amount) notes.push(`영수증 합계 ${won(receipts_total)}원이 ${main.kind === 'letter' ? '공문' : BUNDLE_LABEL[main.kind]} 금액 ${won(analysis.amount)}원과 다릅니다. 금액을 확인하세요.`);
   if (docs.some((d) => d.ocr)) notes.push('스캔 서류는 글자 읽기(OCR)로 읽어 틀릴 수 있습니다. 원본과 견줘 확인하세요.');
   const payees = docs.filter((d) => d.kind === 'bank' && (d.account || d.holder)).map((d) => ({ ...(d.bank ? { bank: d.bank } : {}), ...(d.account ? { account: d.account } : {}), ...(d.holder ? { holder: d.holder } : {}), from: d.page ? `${d.name} ${d.page}쪽` : d.name }));
   if (docs.some((d) => d.kind === 'bank') && !payees.length) notes.push('계좌 사본에서 계좌번호를 읽지 못했습니다. 원본을 보고 지급할 곳을 확인하세요.');
