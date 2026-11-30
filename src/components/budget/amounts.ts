@@ -28,8 +28,10 @@ const where = (d: BudgetBundle["docs"][number]) => `${d.label} · ${d.name}${d.p
 export function amountChoices(bundle: BudgetBundle): AmountChoice[] {
   const list: AmountChoice[] = [];
   const docs = bundle.docs;
-  // 1. 지급 서류(여비 정산 신청서)의 총액
-  for (const d of docs) if (PAY_KINDS.has(d.kind) && d.amount) list.push({ value: d.amount, label: `${d.label} 합계`, tip: `${where(d)}에서 읽은 합계입니다.` });
+  // 1. 지급 서류(여비 정산 신청서)의 총액. 여러 명이 함께 다녀와 여러 장이면 모두 더한 합계를 먼저, 한 장씩은 쪽을 붙여
+  const pays = payDocs(bundle);
+  if (pays.length > 1) list.push({ value: payTotal(bundle), label: `${pays[0].label} ${pays.length}장 합계`, tip: `넣은 ${pays[0].label} ${pays.length}장(${pays.map((d) => (d.page ? `${d.page}쪽` : d.name)).join("·")})의 합계를 더한 값입니다.` });
+  for (const d of pays) list.push({ value: d.amount!, label: pays.length > 1 ? `${d.label}${d.page ? ` ${d.page}쪽` : ""}` : `${d.label} 합계`, tip: `${where(d)}에서 읽은 합계입니다.` });
   // 2. 이름 붙은 지급 총액 (강사료 지급 명세의 총지급액 등)
   for (const d of docs) for (const x of d.amounts ?? []) if (PAY_TOTAL.has(x.label)) list.push({ value: x.value, label: x.label, tip: `${where(d)}: "${x.source}"` });
   // 3. 영수증 합계(영수증만, 거래명세서·세금계산서는 같은 거래의 다른 증빙이라 더하지 않음), 견적 합계
@@ -46,9 +48,14 @@ export function amountChoices(bundle: BudgetBundle): AmountChoice[] {
   return list.filter((x) => x.value > 0 && !seen.has(x.value) && (seen.add(x.value), true));
 }
 
-/** 처음에 넣을 금액: 지급 서류 총액 → 이름 붙은 지급 총액 → 영수증 합계 → 중심 서류(공문) 금액 */
+/** 금액을 읽은 지급 서류(여비 정산 신청서)들 */
+const payDocs = (bundle: BudgetBundle) => bundle.docs.filter((d) => PAY_KINDS.has(d.kind) && d.amount);
+/** 지급 서류 합계 (여러 명이면 모두 더함) */
+const payTotal = (bundle: BudgetBundle) => payDocs(bundle).reduce((n, d) => n + (d.amount ?? 0), 0);
+
+/** 처음에 넣을 금액: 지급 서류 총액(여러 장이면 합계) → 이름 붙은 지급 총액 → 영수증 합계 → 중심 서류(공문) 금액 */
 export function initialAmount(bundle: BudgetBundle): number {
-  const pay = bundle.docs.find((d) => PAY_KINDS.has(d.kind) && d.amount)?.amount;
+  const pay = payTotal(bundle);
   if (pay) return pay;
   const total = bundle.docs.flatMap((d) => d.amounts ?? []).find((x) => PAY_TOTAL.has(x.label))?.value;
   if (total) return total;

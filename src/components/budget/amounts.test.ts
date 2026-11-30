@@ -54,6 +54,27 @@ describe("지출 도우미 금액 후보", () => {
     ]);
   });
 
+  it("여러 명의 여비 정산 신청서: 모두 더한 합계를 처음 금액으로, 한 장씩은 쪽을 붙여 후보로", () => {
+    // 네 명이 함께 다녀와 각각 정산 (58,340 × 3 + 121,470)
+    const group = bundle([
+      doc({ kind: "claim", label: "여비 정산 신청서", page: 1, amount: 58340 }),
+      doc({ kind: "claim", label: "여비 정산 신청서", page: 2, amount: 58340 }),
+      doc({ kind: "claim", label: "여비 정산 신청서", page: 3, amount: 58340 }),
+      doc({ kind: "claim", label: "여비 정산 신청서", page: 4, amount: 121470, amounts: [{ label: "식비", value: 8340, source: "식비 8,340" }, { label: "일비", value: 50000, source: "일비 50,000" }] }),
+      doc({ kind: "request", label: "품의서·신청서", page: 6 }),
+      doc({ kind: "letter", label: "공문", page: 8 }),
+    ]);
+    expect(initialAmount(group)).toBe(296490);
+    expect(amountChoices(group).map((x) => `${x.label} ${x.value}`)).toEqual([
+      "여비 정산 신청서 4장 합계 296490",
+      "여비 정산 신청서 1쪽 58340",
+      "여비 정산 신청서 4쪽 121470",
+      "식비 8340",
+      "일비 50000",
+    ]);
+    expect(amountChoices(group)[0].tip).toContain("1쪽·2쪽·3쪽·4쪽");
+  });
+
   it("강사료 지급: 총지급액을 처음 금액으로, 소득세·지방소득세·실지급액도 후보로", () => {
     const pay = bundle([
       doc({ kind: "other", label: "기타", amounts: [
