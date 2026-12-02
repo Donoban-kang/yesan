@@ -852,6 +852,9 @@ export interface BudgetBundleDoc {
   name: string;
   /** 스캔 PDF 의 쪽 번호 (글자층 문서는 없음) */
   page?: number;
+  /** 한 쪽에 같은 서류가 위아래로 여럿일 때(여비 정산 신청서를 여러 명이 한 장에) 몇째 장인지와 전체 장 수 */
+  part?: number;
+  parts?: number;
   kind: BudgetBundleKind;
   label: string;
   amount?: number;

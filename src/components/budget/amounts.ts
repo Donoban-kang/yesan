@@ -22,7 +22,9 @@ export function mainLabel(bundle: BudgetBundle): string {
   return !d || d.kind === "letter" ? "공문" : d.label;
 }
 
-const where = (d: BudgetBundle["docs"][number]) => `${d.label} · ${d.name}${d.page ? ` ${d.page}쪽` : ""}`;
+/** "3쪽", 한 쪽에 같은 서류가 여럿이면 "1쪽 2번째" (여러 명 여비 정산 신청서를 한 장에 낸 경우) */
+const pageOf = (d: BudgetBundle["docs"][number]) => (d.page ? `${d.page}쪽${d.part ? ` ${d.part}번째` : ""}` : d.part ? `${d.part}번째` : "");
+const where = (d: BudgetBundle["docs"][number]) => `${d.label} · ${d.name}${pageOf(d) ? ` ${pageOf(d)}` : ""}`;
 
 /** 금액 후보 (같은 금액은 앞의 것 하나만) */
 export function amountChoices(bundle: BudgetBundle): AmountChoice[] {
@@ -30,8 +32,8 @@ export function amountChoices(bundle: BudgetBundle): AmountChoice[] {
   const docs = bundle.docs;
   // 1. 지급 서류(여비 정산 신청서)의 총액. 여러 명이 함께 다녀와 여러 장이면 모두 더한 합계를 먼저, 한 장씩은 쪽을 붙여
   const pays = payDocs(bundle);
-  if (pays.length > 1) list.push({ value: payTotal(bundle), label: `${pays[0].label} ${pays.length}장 합계`, tip: `넣은 ${pays[0].label} ${pays.length}장(${pays.map((d) => (d.page ? `${d.page}쪽` : d.name)).join("·")})의 합계를 더한 값입니다.` });
-  for (const d of pays) list.push({ value: d.amount!, label: pays.length > 1 ? `${d.label}${d.page ? ` ${d.page}쪽` : ""}` : `${d.label} 합계`, tip: `${where(d)}에서 읽은 합계입니다.` });
+  if (pays.length > 1) list.push({ value: payTotal(bundle), label: `${pays[0].label} ${pays.length}장 합계`, tip: `넣은 ${pays[0].label} ${pays.length}장(${pays.map((d) => pageOf(d) || d.name).join("·")})의 합계를 더한 값입니다.` });
+  for (const d of pays) list.push({ value: d.amount!, label: pays.length > 1 ? `${d.label}${pageOf(d) ? ` ${pageOf(d)}` : ""}` : `${d.label} 합계`, tip: `${where(d)}에서 읽은 합계입니다.` });
   // 2. 이름 붙은 지급 총액 (강사료 지급 명세의 총지급액 등)
   for (const d of docs) for (const x of d.amounts ?? []) if (PAY_TOTAL.has(x.label)) list.push({ value: x.value, label: x.label, tip: `${where(d)}: "${x.source}"` });
   // 3. 영수증 합계(영수증만, 거래명세서·세금계산서는 같은 거래의 다른 증빙이라 더하지 않음), 견적 합계

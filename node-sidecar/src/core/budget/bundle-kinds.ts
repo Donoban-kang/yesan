@@ -60,6 +60,22 @@ export function classifyDoc(lines: string[]): BudgetBundleKind {
   return 'other';
 }
 
+/** 한 쪽에 여비 정산 신청서가 위아래로 둘 이상 실린 경우(여러 명을 한 장에 제출) 신청서마다 줄을 나눈다.
+ *  둘째 신청서는 제목 없이 "소 속 … 성 명" 줄로 시작하므로 제목이 아니라 소속 줄을 경계로 삼는다.
+ *  합계 줄이 없는 조각은 앞 신청서의 이어진 줄로 보고 합친다. 하나뿐이면 그대로 돌려준다. */
+export function splitClaimSections(lines: string[]): string[][] {
+  const starts = lines.map((l, i) => (/^소속/.test(squash(l)) ? i : -1)).filter((i) => i >= 0);
+  if (starts.length < 2) return [lines];
+  const cuts = [0, ...starts.slice(1), lines.length];
+  const parts: string[][] = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const part = lines.slice(cuts[i], cuts[i + 1]);
+    if (parts.length && !part.some((l) => /^합계/.test(squash(l)))) parts[parts.length - 1].push(...part);
+    else parts.push(part);
+  }
+  return parts;
+}
+
 /** 금액 이름 (앞의 것이 더 좁은 이름). 지방소득세 안의 "소득세", 총지급액 안의 "지급액"은 뒷보기로 거른다 */
 const AMOUNT_LABELS: Array<[string, RegExp]> = [
   ['총지급액', /총\s*지\s*급\s*액|지\s*급\s*총\s*액/g],

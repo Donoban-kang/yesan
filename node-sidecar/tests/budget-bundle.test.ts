@@ -108,3 +108,27 @@ describe('묶음 읽기 (RPC)', () => {
     await expect(call('budget_bundle', { paths: Array.from({ length: 21 }, (_, i) => join(env.work, `${i}.txt`)) })).rejects.toThrow(/20개까지/);
   });
 });
+
+describe('한 쪽에 여비 정산 신청서가 둘 (splitClaimSections)', () => {
+  const FIRST = ['여비 정산 신청서', '소 속 가온교육지원과 직급(직위) 행정주사 성 명 가온', '합계 41,670', '식비 식비정산금 16,670', '일비 일비정산금 25,000'];
+  const SECOND = ['소 속 가온교육지원과 직급(직위) 행정주사보 성 명 하늘', '합계 135,230', '식비 식비정산금 16,670'];
+
+  it('제목 없이 소속 줄로 시작하는 둘째 신청서를 따로 나눈다', async () => {
+    const { splitClaimSections } = await import('../src/core/budget/bundle-kinds.js');
+    const parts = splitClaimSections([...FIRST, ...SECOND]);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toEqual(FIRST);
+    expect(parts[1]).toEqual(SECOND);
+  });
+
+  it('한 장이면 나누지 않는다', async () => {
+    const { splitClaimSections } = await import('../src/core/budget/bundle-kinds.js');
+    expect(splitClaimSections(FIRST)).toEqual([FIRST]);
+  });
+
+  it('나눈 각 장에서 자기 합계를 읽는다', async () => {
+    const { splitClaimSections } = await import('../src/core/budget/bundle-kinds.js');
+    const { amountOf } = await import('../src/core/budget/bundle.js');
+    expect(splitClaimSections([...FIRST, ...SECOND]).map((l) => amountOf(l, 1).amount)).toEqual([41670, 135230]);
+  });
+});
