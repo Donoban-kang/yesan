@@ -20,7 +20,7 @@ export type EvidenceKind = BudgetEvidencePage['kind'];
 
 export const KIND_LABEL: Record<EvidenceKind, string> = {
   travel_claim: '여비 정산 신청서', ticket: '교통비 영수증', trip_request: '출장 신청서', notice: '관련 공문',
-  quote: '견적서', purchase_request: '지출 품의서', item_list: '명세서', card_receipt: '카드 영수증', inspection: '검사·검수서', photo: '사진', other: '기타',
+  quote: '견적서', purchase_request: '지출 품의서', item_list: '명세서', card_receipt: '카드 영수증', inspection: '검사·검수서', mileage: '주유비·운행거리 증빙', photo: '사진', other: '기타',
 };
 
 export type EvidencePage = BudgetEvidencePage;
@@ -60,6 +60,19 @@ export function brnOf(s: string): string | undefined {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : undefined;
 }
 
+/** 주유 영수증·지도 거리 캡처·운행일지 (자가용 여비의 주유비·운행거리 증빙). 공문 꼴은 제외(공문에 "주유비 지급 기준" 말이 있어도 증빙이 아니다) */
+function isMileageProof(t: string): boolean {
+  if (/수신/.test(t) && /(제목|시행)/.test(t)) return false;
+  const fuel = /(주유소|주유|휘발유|경유|LPG|충전소)/.test(t) && /(리터|ℓ|단가|승인|영수증|금액)/.test(t);
+  const route = /\d+(?:\.\d+)?(?:km|㎞|킬로미터)/i.test(t) && /(지도|길찾기|경로|내비|출발|도착)/.test(t);
+  return fuel || route || /운행일지|운행기록부/.test(t);
+}
+
+/** 여비 정산 신청서 줄 중 "날짜 + 자가용·승용차·자차" 운임 줄이 있는가 (교통편 칸 설명 글귀만으로는 보지 않는다) */
+export function usesPrivateCar(lines: string[]): boolean {
+  return lines.some((l) => /20\d{2}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}/.test(l) && /(자가용|승용차|자차)/.test(l));
+}
+
 /** 쪽 글 → 서류 종류 (앞 것이 우선: 견적서 안에 "합계"가 있어도 견적서) */
 export function classify(lines: string[]): EvidenceKind {
   const t = squash(lines.join('\n'));
@@ -69,6 +82,7 @@ export function classify(lines: string[]): EvidenceKind {
   if (/지출품의서|품의서/.test(t) && !t.includes('원인행위서')) return 'purchase_request';
   if (/일반명세서|품명및규격/.test(t)) return 'item_list';
   if (t.includes('출장신청서')) return 'trip_request';
+  if (isMileageProof(t)) return 'mileage';
   if (/승차권|영수증첨부철|승인금액/.test(t)) return 'ticket';
   if (/승인번호/.test(t) && /(합계|합\d|거래금액|부가세)/.test(t)) return 'card_receipt';
   if (/수신/.test(t) && /(제목|시행)/.test(t)) return 'notice';
@@ -114,6 +128,7 @@ export function extractPage(page: number, lines: string[], forced?: EvidenceKind
       // 운임 줄: 날짜와 교통편이 있고 금액으로 끝나는 줄
       const fare = lines.find((l) => /20\d{2}-\d{2}-\d{2}/.test(l) && /(버스|열차|KTX|SRT|항공|선박|택시|자가용|철도)/.test(l));
       p.fare = fare ? lastMoney(fare) : undefined;
+      if (usesPrivateCar(lines)) p.car = true;
       p.date = dateOf(find(lines, /신청합|^20\d{2}년\d{1,2}월\d{1,2}일$/) ?? '') ?? lines.map(dateOf).filter(Boolean).pop();
       break;
     }
@@ -154,6 +169,9 @@ export function extractPage(page: number, lines: string[], forced?: EvidenceKind
     case 'item_list':
       p.amount = lastMoney(find(lines, /^합계/) ?? '');
       break;
+    case 'mileage':
+      p.date = firstDate();
+      break;
     case 'inspection': {
       const sum = find(lines, /^계\d/);
       p.qty = numOf(sum?.replace(/^\s*계/, ''));
@@ -177,6 +195,7 @@ export function extractPage(page: number, lines: string[], forced?: EvidenceKind
 
 /** 갈래마다 있어야 할 서류 (실제 묶음 기준, 기관 규정이 우선) */
 const NEEDED: Record<'travel' | 'purchase', EvidenceKind[]> = {
+  // 주유비·운행거리 증빙은 자가용 이용이 보일 때만 더한다 (compareEvidence)
   travel: ['travel_claim', 'ticket', 'trip_request'],
   purchase: ['quote', 'purchase_request', 'card_receipt', 'inspection'],
 };
@@ -235,7 +254,8 @@ export function compareEvidence(pages: EvidencePage[], v: VoucherFacts): { check
   if (trip?.doc_no && v.related) checks.push({ label: '출장 신청서 문서번호 = 결의서 적요 "관련"', ok: squash(v.related).startsWith(squash(trip.doc_no)), detail: `${trip.doc_no} / ${v.related}` });
   // 빠진 서류
   const kind = v.kind ?? (claim ? 'travel' : quote || req ? 'purchase' : undefined);
-  const missing = kind && kind !== 'general' ? NEEDED[kind].filter((k) => !pages.some((p) => p.kind === k)).map((k) => KIND_LABEL[k]) : [];
+  const need = kind && kind !== 'general' ? [...NEEDED[kind], ...(kind === 'travel' && pages.some((p) => p.car) ? ['mileage' as EvidenceKind] : [])] : [];
+  const missing = kind && kind !== 'general' ? need.filter((k) => !pages.some((p) => p.kind === k)).map((k) => KIND_LABEL[k]) : [];
   return { checks, missing };
 }
 

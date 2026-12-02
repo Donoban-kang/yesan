@@ -7,17 +7,18 @@
 import type { BudgetBundleKind } from '../../types/rpc-contract.js';
 
 /** 필요 서류로 고를 수 있는 종류 (기타·품의서·계획서는 갈래마다 달라 뺀다. 영수증 요구는 거래명세서·세금계산서도 채운다) */
-export const REQUIRED_DOC_KINDS = ['letter', 'quote', 'receipt', 'bank', 'claim', 'inspection'] as const satisfies readonly BudgetBundleKind[];
+export const REQUIRED_DOC_KINDS = ['letter', 'quote', 'receipt', 'bank', 'claim', 'inspection', 'mileage'] as const satisfies readonly BudgetBundleKind[];
 
 export const REQUIRED_DOC_LABEL: Record<(typeof REQUIRED_DOC_KINDS)[number], string> = {
-  letter: '공문', quote: '견적서', receipt: '영수증', bank: '계좌 사본', claim: '여비 정산 신청서', inspection: '검사·검수서',
+  letter: '공문', quote: '견적서', receipt: '영수증', bank: '계좌 사본', claim: '여비 정산 신청서', inspection: '검사·검수서', mileage: '주유비·운행거리 증빙(자가용 이용 때만)',
 };
 
 /** 거래 성격별 기본 필요 서류 (정본). 성격을 모르거나 목록에 없으면 공문만 본다 */
 export const DEFAULT_REQUIRED_DOCS: Readonly<Record<string, readonly BudgetBundleKind[]>> = {
   임차: ['letter', 'quote', 'bank'],
   구입: ['letter', 'quote', 'bank'],
-  여비: ['letter'],
+  // 주유비·운행거리 증빙은 여비 정산 신청서에 자가용 이용이 보일 때만 요구한다 (precheck.ts)
+  여비: ['letter', 'mileage'],
   수당: ['letter', 'bank'],
   회의: ['letter'],
   용역: ['letter', 'quote', 'bank'],
