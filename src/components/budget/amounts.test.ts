@@ -97,3 +97,19 @@ describe("지출 도우미 금액 후보", () => {
     expect(initialAmount(bundle([doc({ kind: "letter", label: "공문" })], {}, [{ value: 200000, source: "200,000원" }]))).toBe(200000);
   });
 });
+
+describe("한 쪽에 여비 정산 신청서가 둘(여러 명을 한 장에 제출)", () => {
+  const two = bundle([
+    doc({ kind: "claim", label: "여비 정산 신청서", page: 1, part: 1, parts: 2, amount: 41670 }),
+    doc({ kind: "claim", label: "여비 정산 신청서", page: 1, part: 2, parts: 2, amount: 135230 }),
+  ]);
+
+  it("처음 금액은 두 명 합계, 단추는 장마다 따로", () => {
+    expect(initialAmount(two)).toBe(176900);
+    expect(amountChoices(two).map((x) => `${x.label} ${x.value}`)).toEqual([
+      "여비 정산 신청서 2장 합계 176900",
+      "여비 정산 신청서 1쪽 1번째 41670",
+      "여비 정산 신청서 1쪽 2번째 135230",
+    ]);
+  });
+});

@@ -52,10 +52,13 @@ function docsItem(input: PrecheckInput): { item: BudgetPrecheckItem; source: 'de
   const nature = input.bundle.analysis.nature;
   const { kinds, source } = requiredDocs(nature, input.rules);
   const has = new Set(input.bundle.docs.map((d) => d.kind));
-  const missing = kinds.filter((k) => !satisfies(k, has));
+  // 주유비·운행거리 증빙은 여비 정산 신청서에 자가용 이용이 보일 때만 요구한다
+  const usesCar = input.bundle.docs.some((d) => d.kind === 'claim' && d.private_car);
+  const missing = kinds.filter((k) => (k !== 'mileage' || usesCar) && !satisfies(k, has));
   const where = nature ? `거래 성격 "${nature}"` : '거래 성격을 읽지 못해 공문만';
   const details = [`${where} 기준 필요 서류: ${kinds.map((k) => BUNDLE_LABEL[k]).join(' · ')} (${source === 'settings' ? '설정' : '일반 기본값, 추정'})`];
   if (!nature) details.push('공문에서 거래 성격을 읽지 못했습니다. 성격을 알면 더 정확히 점검합니다.');
+  if (kinds.includes('mileage')) details.push(usesCar ? '여비 정산 신청서에 자가용 이용이 있어 주유비·운행거리 증빙(주유 영수증, 지도 거리 캡처, 운행일지 중 하나)을 봅니다.' : '여비 정산 신청서에서 자가용 이용을 찾지 못해 주유비·운행거리 증빙은 요구하지 않았습니다. 자가용을 탔다면 증빙을 함께 넣으세요.');
   if (missing.length) details.push(`빠진 서류: ${missing.map((k) => BUNDLE_LABEL[k]).join(' · ')}`);
   return {
     source,

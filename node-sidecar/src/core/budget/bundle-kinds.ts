@@ -9,9 +9,11 @@
 import type { BudgetBundleKind } from '../../types/rpc-contract.js';
 import { classify, type EvidenceKind } from './evidence.js';
 
+export { splitClaimSections } from './evidence.js';
+
 export const BUNDLE_LABEL: Record<BudgetBundleKind, string> = {
   letter: '공문', plan: '계획서', receipt: '영수증', quote: '견적서', invoice: '거래명세서·세금계산서', bank: '계좌 사본',
-  request: '품의서·신청서', claim: '여비 정산 신청서', inspection: '검사·검수서', other: '기타',
+  request: '품의서·신청서', claim: '여비 정산 신청서', inspection: '검사·검수서', mileage: '주유비·운행거리 증빙', other: '기타',
 };
 
 const squash = (s: string) => s.replace(/\s/g, '');
@@ -40,7 +42,7 @@ export function bankInfo(lines: string[]): { bank?: string; account?: string; ho
 
 const FROM_EVIDENCE: Record<EvidenceKind, BudgetBundleKind> = {
   notice: 'letter', card_receipt: 'receipt', ticket: 'receipt', quote: 'quote', item_list: 'invoice', purchase_request: 'request',
-  trip_request: 'request', travel_claim: 'claim', inspection: 'inspection', photo: 'other', other: 'other',
+  trip_request: 'request', travel_claim: 'claim', inspection: 'inspection', mileage: 'mileage', photo: 'other', other: 'other',
 };
 
 /** 쪽(또는 파일) 글 → 서류 종류 */

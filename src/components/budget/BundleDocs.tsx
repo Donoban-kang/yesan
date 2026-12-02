@@ -19,7 +19,7 @@ export function BundleDocs({ bundle }: { bundle: BudgetBundle }) {
         {bundle.docs.map((d, i) => (
           <li key={`${d.path}#${d.page ?? 0}#${i}`} className="kd-small flex flex-wrap items-center gap-2">
             <span className="kd-badge" data-tone={TONE[d.kind]}>{d.label}</span>
-            <span className="min-w-0 flex-1 truncate">{d.name}{d.page ? ` · ${d.page}쪽` : ""}{d.path === bundle.analysis.path && (d.kind === "letter" || d.kind === "plan" || !d.page) && bundle.analysis.name.startsWith(d.name) ? " · 중심 서류" : ""}</span>
+            <span className="min-w-0 flex-1 truncate">{d.name}{d.page ? ` · ${d.page}쪽` : ""}{d.part ? ` ${d.part}번째` : ""}{d.path === bundle.analysis.path && (d.kind === "letter" || d.kind === "plan" || !d.page) && bundle.analysis.name.startsWith(d.name) ? " · 중심 서류" : ""}</span>
             {d.amount !== undefined && <span className="kd-num font-semibold">{won(d.amount)}원</span>}
             {d.date && <span className="kd-muted kd-num">{d.date}</span>}
             {d.ocr && <span className="kd-muted" data-tip="글자 읽기(OCR)로 읽어 틀릴 수 있습니다">OCR</span>}

@@ -73,3 +73,57 @@ describe('칸 값과 결의서 대조', () => {
     expect(r.checks.find((c) => c.label.includes('사업자번호'))?.ok).toBe(true);
   });
 });
+
+describe('한 쪽에 여비 정산 신청서 둘 (여러 명이 한 장에 제출)', () => {
+  const FIRST = ['여비 정산 신청서', '소 속 가온교육지원과 직급 행정주사 성 명 가온', '합계 41,670', '운임 일자 출발지 도착지 교통편 금액', '2026-11-25 가온터미널 나래터미널 버스 개인카드 16,670'];
+  const SECOND = ['소 속 가온교육지원과 직급 행정주사보 성 명 하늘', '합계 135,230', '2026-11-25 가온터미널 나래터미널 버스 개인카드 20,000'];
+
+  it('쪽을 신청서마다 나눠 각각 합계를 읽고, 결의 금액은 두 장 합계와 맞춘다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    const pages = extractPages(1, [...FIRST, ...SECOND]);
+    expect(pages.map((p) => [p.kind, p.amount, p.part])).toEqual([['travel_claim', 41_670, 1], ['travel_claim', 135_230, 2]]);
+    const ok = compareEvidence(pages, { amount: 176_900, kind: 'travel' });
+    expect(ok.checks.find((c) => c.label.includes('금액'))).toMatchObject({ ok: true, detail: '176,900원 / 176,900원 (41,670원 + 135,230원)' });
+    const bad = compareEvidence(pages, { amount: 41_670, kind: 'travel' });
+    expect(bad.checks.find((c) => c.label.includes('금액'))?.ok).toBe(false);
+  });
+
+  it('교통비 영수증 합계는 두 장 운임의 합과 맞춘다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    const pages = [...extractPages(1, [...FIRST, ...SECOND]), { page: 2, kind: 'ticket' as const, label: '교통비 영수증', amount: 36_670 }];
+    expect(compareEvidence(pages, { kind: 'travel' }).checks.find((c) => c.label.includes('운임'))).toMatchObject({ ok: true });
+  });
+
+  it('한 장짜리는 예전과 같다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    expect(extractPages(1, TRAVEL[0])).toHaveLength(1);
+    expect(extractPages(1, TRAVEL[0])[0].part).toBeUndefined();
+  });
+});
+
+describe('주유비·운행거리 증빙 (자가용 여비)', () => {
+  const CAR_CLAIM = ['여비 정산 신청서', '소속 가온지원과 직급 연구원 성명 ○○○', '합계 52,000', '운임 일자 출발지 도착지 교통편 금액', '2026-11-06 가온시 나래시 자가용 개인카드 27,000'];
+  const FUEL = ['가온주유소', '사업자번호 000-00-33333', '2026-11-06 10:20', '휘발유 25.3 리터 단가 1,650', '승인금액: 41,745원', '승인번호 12345678'];
+  const MAP = ['네이버 지도 길찾기', '출발 가온시청 도착 나래시청', '자동차 총 거리 87.4km 약 1시간 20분'];
+  const NOTE = ['운행일지', '일자 출발 도착 운행거리', '2026-11-06 가온시 나래시 87km'];
+
+  it('서류 종류: 주유 영수증·지도 거리 캡처·운행일지를 가른다 (승인금액이 있어도 교통비 영수증이 아니다)', async () => {
+    const { classify } = await import('../src/core/budget/evidence.js');
+    expect([FUEL, MAP, NOTE].map(classify)).toEqual(['mileage', 'mileage', 'mileage']);
+    expect(classify(TRAVEL[1])).toBe('ticket');
+  });
+
+  it('자가용 운임 줄이 있을 때만 필요 서류에 넣고, 하나라도 있으면 채운 것으로 본다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    const claim = extractPages(1, CAR_CLAIM);
+    expect(claim[0].car).toBe(true);
+    expect(extractPages(1, TRAVEL[0])[0].car).toBeUndefined();
+    const trip = extractPage(3, TRAVEL[2]);
+    const ticket = extractPage(2, TRAVEL[1]);
+    expect(compareEvidence([...claim, ticket, trip], { kind: 'travel' }).missing).toEqual(['주유비·운행거리 증빙']);
+    expect(compareEvidence([...claim, ticket, trip, ...extractPages(4, MAP)], { kind: 'travel' }).missing).toEqual([]);
+    expect(compareEvidence([...claim, ticket, trip, ...extractPages(4, FUEL)], { kind: 'travel' }).missing).toEqual([]);
+    // 대중교통 출장은 요구하지 않는다
+    expect(compareEvidence(TRAVEL.map((l, i) => extractPage(i + 1, l)), { kind: 'travel' }).missing).toEqual([]);
+  });
+});

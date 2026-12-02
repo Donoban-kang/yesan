@@ -108,3 +108,40 @@ describe('묶음 읽기 (RPC)', () => {
     await expect(call('budget_bundle', { paths: Array.from({ length: 21 }, (_, i) => join(env.work, `${i}.txt`)) })).rejects.toThrow(/20개까지/);
   });
 });
+
+describe('한 쪽에 여비 정산 신청서가 둘 (splitClaimSections)', () => {
+  const FIRST = ['여비 정산 신청서', '소 속 가온교육지원과 직급(직위) 행정주사 성 명 가온', '합계 41,670', '식비 식비정산금 16,670', '일비 일비정산금 25,000'];
+  const SECOND = ['소 속 가온교육지원과 직급(직위) 행정주사보 성 명 하늘', '합계 135,230', '식비 식비정산금 16,670'];
+
+  it('제목 없이 소속 줄로 시작하는 둘째 신청서를 따로 나눈다', async () => {
+    const { splitClaimSections } = await import('../src/core/budget/bundle-kinds.js');
+    const parts = splitClaimSections([...FIRST, ...SECOND]);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toEqual(FIRST);
+    expect(parts[1]).toEqual(SECOND);
+  });
+
+  it('한 장이면 나누지 않는다', async () => {
+    const { splitClaimSections } = await import('../src/core/budget/bundle-kinds.js');
+    expect(splitClaimSections(FIRST)).toEqual([FIRST]);
+  });
+
+  it('나눈 각 장에서 자기 합계를 읽는다', async () => {
+    const { splitClaimSections } = await import('../src/core/budget/bundle-kinds.js');
+    const { amountOf } = await import('../src/core/budget/bundle.js');
+    expect(splitClaimSections([...FIRST, ...SECOND]).map((l) => amountOf(l, 1).amount)).toEqual([41670, 135230]);
+  });
+});
+
+describe('주유비·운행거리 증빙 가르기 (묶음)', () => {
+  it('주유 영수증은 영수증 합계에 들어가는 영수증이 아니라 증빙으로', () => {
+    expect(classifyDoc(['가온주유소', '2026-11-06 10:20', '휘발유 25.3 리터 단가 1,650', '승인금액: 41,745원', '승인번호 12345678'])).toBe('mileage');
+    expect(classifyDoc(['네이버 지도 길찾기', '출발 가온시청 도착 나래시청', '자동차 총 거리 87.4km'])).toBe('mileage');
+  });
+  it('자가용 운임 줄이 있는 신청서만 표시', async () => {
+    const { usesPrivateCar } = await import('../src/core/budget/evidence.js');
+    expect(usesPrivateCar(['2026-11-06 가온시 나래시 자가용 개인카드 27,000'])).toBe(true);
+    expect(usesPrivateCar(['2026-11-06 가온터미널 나래터미널 버스 개인카드 18,900'])).toBe(false);
+    expect(usesPrivateCar(['교통편 자가용·버스 중 해당 표시'])).toBe(false);
+  });
+});

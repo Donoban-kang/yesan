@@ -824,8 +824,12 @@ export interface BudgetVoucherFacts {
 
 export interface BudgetEvidencePage {
   page: number;
-  kind: 'travel_claim' | 'ticket' | 'trip_request' | 'notice' | 'quote' | 'purchase_request' | 'item_list' | 'card_receipt' | 'inspection' | 'photo' | 'other';
+  kind: 'travel_claim' | 'ticket' | 'trip_request' | 'notice' | 'quote' | 'purchase_request' | 'item_list' | 'card_receipt' | 'inspection' | 'mileage' | 'photo' | 'other';
   label: string;
+  /** 한 쪽에 같은 서류가 위아래로 여럿일 때 몇 번째인지 (여비 정산 신청서를 여러 명이 한 장에) */
+  part?: number;
+  /** 여비 정산 신청서의 운임 줄에 자가용 이용이 적혔는가 (그러면 주유비·운행거리 증빙이 필요) */
+  car?: boolean;
   amount?: number;
   fare?: number;
   brn?: string;
@@ -844,7 +848,7 @@ export interface BudgetEvidenceResult {
 }
 
 /** 지출 서류 묶음의 서류 종류 */
-export type BudgetBundleKind = 'letter' | 'plan' | 'receipt' | 'quote' | 'invoice' | 'bank' | 'request' | 'claim' | 'inspection' | 'other';
+export type BudgetBundleKind = 'letter' | 'plan' | 'receipt' | 'quote' | 'invoice' | 'bank' | 'request' | 'claim' | 'inspection' | 'mileage' | 'other';
 
 /** 묶음 안 서류 하나 (파일 하나, 스캔 PDF 는 쪽 하나). 계좌 사본의 지급할 곳은 화면에 그대로 보인다(외부로 보내지 않음) */
 export interface BudgetBundleDoc {
@@ -852,6 +856,11 @@ export interface BudgetBundleDoc {
   name: string;
   /** 스캔 PDF 의 쪽 번호 (글자층 문서는 없음) */
   page?: number;
+  /** 한 쪽에 같은 서류가 위아래로 여럿일 때(여비 정산 신청서를 여러 명이 한 장에) 몇째 장인지와 전체 장 수 */
+  part?: number;
+  parts?: number;
+  /** 여비 정산 신청서의 운임 줄에 자가용 이용이 적혔는가 */
+  private_car?: boolean;
   kind: BudgetBundleKind;
   label: string;
   amount?: number;

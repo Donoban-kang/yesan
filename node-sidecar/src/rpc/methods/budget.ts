@@ -36,7 +36,7 @@ function precheckBundle(v: unknown): BudgetPrecheckBundle {
     if (typeof r.kind !== 'string' || typeof r.name !== 'string') return [];
     return [{
       path: str(r.path) ?? '', name: r.name, kind: r.kind as BudgetBundleDoc['kind'], label: str(r.label) ?? '',
-      ...(num(r.page) ? { page: num(r.page) } : {}), ...(num(r.amount) !== undefined ? { amount: num(r.amount) } : {}),
+      ...(r.private_car === true ? { private_car: true } : {}), ...(num(r.page) ? { page: num(r.page) } : {}), ...(num(r.amount) !== undefined ? { amount: num(r.amount) } : {}),
       ...(str(r.date) ? { date: str(r.date) } : {}), ...(str(r.brn) ? { brn: str(r.brn) } : {}),
       ...(str(r.bank) ? { bank: str(r.bank) } : {}), ...(str(r.account) ? { account: str(r.account) } : {}), ...(str(r.holder) ? { holder: str(r.holder) } : {}),
     }];

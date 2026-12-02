@@ -8,18 +8,18 @@ import { sendProgress } from '../../infra/progress.js';
 import { formatOf } from '../files/format.js';
 import { analyzeDoc } from './index.js';
 import { readBudgetDoc } from './read-doc.js';
-import { extractPage, numOf, readPageLines, brnOf, dateOf } from './evidence.js';
-import { BUNDLE_LABEL, bankInfo, classifyDoc, labeledAmounts } from './bundle-kinds.js';
+import { extractPage, numOf, readPageLines, brnOf, dateOf, usesPrivateCar } from './evidence.js';
+import { BUNDLE_LABEL, bankInfo, classifyDoc, labeledAmounts, splitClaimSections } from './bundle-kinds.js';
 
 /** 한 번에 넣는 파일 수 (스캔 PDF 는 파일마다 30쪽까지) */
 export const MAX_BUNDLE_FILES = 20;
 
-interface Unit { path: string; page?: number; lines: string[]; markdown: string; format: string; notes: string[]; ocr: boolean; kind: BudgetBundleKind }
+interface Unit { path: string; page?: number; part?: number; parts?: number; lines: string[]; markdown: string; format: string; notes: string[]; ocr: boolean; kind: BudgetBundleKind }
 
 const won = (n: number) => n.toLocaleString('ko-KR');
 
 /** 영수증·견적·명세서의 합계 (증빙 대조 규칙 먼저, 없으면 합계·총액 줄의 마지막 금액) */
-function amountOf(lines: string[], page: number): { amount?: number; date?: string; brn?: string } {
+export function amountOf(lines: string[], page: number): { amount?: number; date?: string; brn?: string } {
   const e = extractPage(page, lines);
   const sum = lines.filter((l) => /합\s*계|총\s*액|청구\s*금액|결제\s*금액|공급\s*대가/.test(l)).map((l) => l.match(/\d{1,3}(?:,\d{3})+/g)?.pop()).find(Boolean);
   const text = lines.join('\n');
@@ -43,7 +43,13 @@ async function readUnits(path: string, signal?: AbortSignal): Promise<Unit[]> {
         prev.lines.push(...pg.lines); prev.markdown += `\n\n${pg.markdown}`;
         continue;
       }
-      units.push({ path, page: r.pages.length > 1 ? pg.page : undefined, lines: [...pg.lines], markdown: pg.markdown, format: fmt, notes: [], ocr: r.ocr && pg.lines.length > 0, kind });
+      const page = r.pages.length > 1 ? pg.page : undefined;
+      // 한 쪽에 여비 정산 신청서가 둘 이상(여러 명을 한 장에 제출)이면 신청서마다 한 서류로
+      const sections = kind === 'claim' ? splitClaimSections(pg.lines) : [pg.lines];
+      sections.forEach((lines, i) => units.push({
+        path, page, ...(sections.length > 1 ? { part: i + 1, parts: sections.length } : {}), lines: [...lines],
+        markdown: sections.length > 1 ? lines.join('\n') : pg.markdown, format: fmt, notes: [], ocr: r.ocr && pg.lines.length > 0, kind,
+      }));
     }
     return units;
   }
@@ -72,9 +78,10 @@ export async function budgetBundle(p: { paths: string[]; year?: number }, signal
 
   sendProgress({ current: paths.length, total: paths.length + 1, message: '서류 종류·금액 찾는 중' });
   const docs: BudgetBundleDoc[] = units.map((u) => {
-    const d: BudgetBundleDoc = { path: u.path, name: basename(u.path), ...(u.page ? { page: u.page } : {}), kind: u.kind, label: BUNDLE_LABEL[u.kind], ...(u.ocr ? { ocr: true } : {}) };
+    const d: BudgetBundleDoc = { path: u.path, name: basename(u.path), ...(u.page ? { page: u.page } : {}), ...(u.part ? { part: u.part, parts: u.parts } : {}), kind: u.kind, label: BUNDLE_LABEL[u.kind], ...(u.ocr ? { ocr: true } : {}) };
     if (u.kind === 'bank') Object.assign(d, bankInfo(u.lines));
     else if (['receipt', 'quote', 'invoice', 'claim', 'inspection', 'request'].includes(u.kind)) Object.assign(d, amountOf(u.lines, u.page ?? 1));
+    if (u.kind === 'claim' && usesPrivateCar(u.lines)) d.private_car = true;
     // 공문(중심 서류 분석이 금액을 따로 읽음)·계좌 사본 말고는 이름 붙은 금액을 모두 (총지급액·소득세 등, ② 금액 후보)
     if (u.kind !== 'bank' && u.kind !== 'letter') {
       const named = labeledAmounts(u.lines);

@@ -314,3 +314,20 @@ describe('보관 기록 자동 정리', () => {
     await call('update_settings', { settings: { budget: { precheck_keep_years: 0 } } });
   });
 });
+
+describe('주유비·운행거리 증빙 (자가용 여비)', () => {
+  const travel = (docs: BudgetBundleDoc[]) => buildPrecheck(make(docs, {}, { nature: '여비' }));
+  it('자가용 이용이 보이면 주유비·운행거리 증빙이 빠졌다고 알린다', () => {
+    const d = byId(travel([doc('letter'), doc('claim', { private_car: true })]), 'docs');
+    expect(d.status).toBe('check');
+    expect(d.summary).toContain('주유비·운행거리 증빙');
+  });
+  it('증빙이 있으면 이상 없음', () => {
+    expect(byId(travel([doc('letter'), doc('claim', { private_car: true }), doc('mileage')]), 'docs').status).toBe('ok');
+  });
+  it('자가용 이용이 없으면 요구하지 않고 그 사실을 설명에 적는다', () => {
+    const d = byId(travel([doc('letter'), doc('claim')]), 'docs');
+    expect(d.status).toBe('ok');
+    expect(d.details.join('\n')).toContain('자가용');
+  });
+});
