@@ -826,6 +826,8 @@ export interface BudgetEvidencePage {
   page: number;
   kind: 'travel_claim' | 'ticket' | 'trip_request' | 'notice' | 'quote' | 'purchase_request' | 'item_list' | 'card_receipt' | 'inspection' | 'photo' | 'other';
   label: string;
+  /** 한 쪽에 같은 서류가 위아래로 여럿일 때 몇 번째인지 (여비 정산 신청서를 여러 명이 한 장에) */
+  part?: number;
   amount?: number;
   fare?: number;
   brn?: string;

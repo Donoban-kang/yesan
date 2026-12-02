@@ -76,10 +76,35 @@ export function classify(lines: string[]): EvidenceKind {
   return 'other';
 }
 
+/** 한 쪽에 여비 정산 신청서가 위아래로 둘 이상 실린 경우(여러 명을 한 장에 제출) 신청서마다 줄을 나눈다.
+ *  둘째 신청서는 제목 없이 "소 속 … 성 명" 줄로 시작하므로 제목이 아니라 소속 줄을 경계로 삼는다.
+ *  합계 줄이 없는 조각은 앞 신청서의 이어진 줄로 보고 합친다. 하나뿐이면 그대로 돌려준다. */
+export function splitClaimSections(lines: string[]): string[][] {
+  const starts = lines.map((l, i) => (/^소속/.test(squash(l)) ? i : -1)).filter((i) => i >= 0);
+  if (starts.length < 2) return [lines];
+  const cuts = [0, ...starts.slice(1), lines.length];
+  const parts: string[][] = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const part = lines.slice(cuts[i], cuts[i + 1]);
+    if (parts.length && !part.some((l) => /^합계/.test(squash(l)))) parts[parts.length - 1].push(...part);
+    else parts.push(part);
+  }
+  return parts;
+}
+
 const find = (lines: string[], re: RegExp) => lines.find((l) => re.test(squash(l)));
 
-export function extractPage(page: number, lines: string[]): EvidencePage {
-  const kind = classify(lines);
+/** 쪽 글 → 서류 값. 한 쪽에 여비 정산 신청서가 둘 이상이면 신청서마다 하나씩(part 1, 2, …) */
+export function extractPages(page: number, lines: string[]): EvidencePage[] {
+  if (classify(lines) !== 'travel_claim') return [extractPage(page, lines)];
+  const sections = splitClaimSections(lines);
+  if (sections.length < 2) return [extractPage(page, lines)];
+  // 둘째 이후 신청서는 제목이 없어 종류를 직접 정한다
+  return sections.map((l, i) => ({ ...extractPage(page, l, 'travel_claim'), part: i + 1 }));
+}
+
+export function extractPage(page: number, lines: string[], forced?: EvidenceKind): EvidencePage {
+  const kind = forced ?? classify(lines);
   const p: EvidencePage = { page, kind, label: KIND_LABEL[kind] };
   const text = lines.join('\n');
   const firstDate = () => lines.map(dateOf).find(Boolean);
@@ -165,16 +190,24 @@ export function compareEvidence(pages: EvidencePage[], v: VoucherFacts): { check
   // 금액: 정산서·견적서·품의서·명세서·카드 영수증 합계 = 결의 금액
   if (v.amount) {
     for (const k of ['travel_claim', 'quote', 'purchase_request', 'item_list', 'card_receipt'] as EvidenceKind[]) {
-      const p = first(k);
-      if (p?.amount !== undefined) checks.push({ label: `${p.label}(${p.page}쪽) 금액 = 결의 금액`, ok: p.amount === v.amount, detail: `${won(p.amount)} / ${won(v.amount)}` });
+      const same = pages.filter((x) => x.kind === k && x.amount !== undefined);
+      const p = same[0];
+      if (!p) continue;
+      // 여러 명의 여비 정산 신청서는 모두 더한 값이 결의 금액 (장마다 금액은 설명에 적는다)
+      if (k === 'travel_claim' && same.length > 1) {
+        const sum = same.reduce((n, x) => n + (x.amount ?? 0), 0);
+        checks.push({ label: `${p.label} ${same.length}장 합계 = 결의 금액`, ok: sum === v.amount, detail: `${won(sum)} / ${won(v.amount)} (${same.map((x) => won(x.amount!)).join(' + ')})` });
+      } else checks.push({ label: `${p.label}(${p.page}쪽) 금액 = 결의 금액`, ok: p.amount === v.amount, detail: `${won(p.amount!)} / ${won(v.amount)}` });
     }
   }
   // 운임: 교통비 영수증 = 정산서 운임
   const claim = first('travel_claim');
   const tickets = pages.filter((p) => p.kind === 'ticket' && p.amount !== undefined);
-  if (claim?.fare !== undefined && tickets.length) {
+  const fares = pages.filter((p) => p.kind === 'travel_claim' && p.fare !== undefined);
+  if (fares.length && tickets.length) {
     const sum = tickets.reduce((n, p) => n + (p.amount ?? 0), 0);
-    checks.push({ label: `교통비 영수증 합계 = 정산서 운임`, ok: sum === claim.fare, detail: `${won(sum)} / ${won(claim.fare)}` });
+    const fare = fares.reduce((n, p) => n + (p.fare ?? 0), 0);
+    checks.push({ label: `교통비 영수증 합계 = 정산서 운임`, ok: sum === fare, detail: `${won(sum)} / ${won(fare)}` });
   }
   // 사업자번호: 견적서·카드 영수증 공급자 = 결의서 거래처 (결의서 번호가 가려졌으면 보이는 자리만)
   const vNo = digits(v.vendor_no);
@@ -231,7 +264,7 @@ export async function readEvidence(path: string, signal?: AbortSignal): Promise<
   const fmt = formatOf(path);
   if (fmt !== 'pdf' && fmt !== 'image') throw new Error('증빙은 스캔한 PDF나 그림(PNG·JPG) 파일로 넣으세요.');
   const r = await readPageLines(path, signal);
-  const out = r.pages.map((pg) => extractPage(pg.page, pg.lines));
+  const out = r.pages.flatMap((pg) => extractPages(pg.page, pg.lines));
   if (!r.ocr && out.every((p) => p.kind === 'other')) throw new Error('스캔한 증빙을 읽으려면 글자 읽기(OCR) 모델이 필요합니다. 설정 › 엔진과 모델에서 모델을 넣은 뒤 다시 하세요.');
   return out;
 }

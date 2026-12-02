@@ -73,3 +73,30 @@ describe('칸 값과 결의서 대조', () => {
     expect(r.checks.find((c) => c.label.includes('사업자번호'))?.ok).toBe(true);
   });
 });
+
+describe('한 쪽에 여비 정산 신청서 둘 (여러 명이 한 장에 제출)', () => {
+  const FIRST = ['여비 정산 신청서', '소 속 가온교육지원과 직급 행정주사 성 명 가온', '합계 41,670', '운임 일자 출발지 도착지 교통편 금액', '2026-11-25 가온터미널 나래터미널 버스 개인카드 16,670'];
+  const SECOND = ['소 속 가온교육지원과 직급 행정주사보 성 명 하늘', '합계 135,230', '2026-11-25 가온터미널 나래터미널 버스 개인카드 20,000'];
+
+  it('쪽을 신청서마다 나눠 각각 합계를 읽고, 결의 금액은 두 장 합계와 맞춘다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    const pages = extractPages(1, [...FIRST, ...SECOND]);
+    expect(pages.map((p) => [p.kind, p.amount, p.part])).toEqual([['travel_claim', 41_670, 1], ['travel_claim', 135_230, 2]]);
+    const ok = compareEvidence(pages, { amount: 176_900, kind: 'travel' });
+    expect(ok.checks.find((c) => c.label.includes('금액'))).toMatchObject({ ok: true, detail: '176,900원 / 176,900원 (41,670원 + 135,230원)' });
+    const bad = compareEvidence(pages, { amount: 41_670, kind: 'travel' });
+    expect(bad.checks.find((c) => c.label.includes('금액'))?.ok).toBe(false);
+  });
+
+  it('교통비 영수증 합계는 두 장 운임의 합과 맞춘다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    const pages = [...extractPages(1, [...FIRST, ...SECOND]), { page: 2, kind: 'ticket' as const, label: '교통비 영수증', amount: 36_670 }];
+    expect(compareEvidence(pages, { kind: 'travel' }).checks.find((c) => c.label.includes('운임'))).toMatchObject({ ok: true });
+  });
+
+  it('한 장짜리는 예전과 같다', async () => {
+    const { extractPages } = await import('../src/core/budget/evidence.js');
+    expect(extractPages(1, TRAVEL[0])).toHaveLength(1);
+    expect(extractPages(1, TRAVEL[0])[0].part).toBeUndefined();
+  });
+});
