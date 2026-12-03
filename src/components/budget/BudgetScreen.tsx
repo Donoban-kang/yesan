@@ -15,11 +15,14 @@ import { Modal } from "../ui/Modal";
 import { Field, SelectField, TextField } from "../common/Field";
 import { Empty, ErrorLine, Note, SavedFile, Working } from "../common/Status";
 import { BUDGET_FILTER, budgetChanged, itemPath, parseWon, useBudgetBook, won } from "./useBudget";
+import { ProjectStatus } from "./ProjectStatus";
+import { projectOf, projectsOf } from "./projects";
 import "./budget.css";
 
 const MAP_FIELDS: Array<{ key: keyof BudgetMapping; label: string; need?: boolean }> = [
   { key: "name", label: "과목", need: true }, { key: "budget", label: "예산액", need: true }, { key: "spent", label: "집행액" },
   { key: "account", label: "회계 구분" }, { key: "program", label: "정책사업" }, { key: "unit", label: "단위사업" }, { key: "detail", label: "세부사업" }, { key: "code", label: "과목 코드" },
+  { key: "line", label: "사업항목 이름" }, { key: "committed", label: "원인행위액" },
 ];
 const UNITS = [{ value: "1", label: "원" }, { value: "1000", label: "천원" }, { value: "10000", label: "만원" }, { value: "1000000", label: "백만원" }];
 
@@ -27,6 +30,9 @@ export function BudgetScreen({ active }: { active: boolean }) {
   const { toast, settings, go } = useApp();
   const { book, error, reload } = useBudgetBook(active);
   const [filter, setFilter] = useState("");
+  /** 고른 세부사업 열쇠 (빈 글 = 전체) */
+  const [project, setProject] = useState("");
+  const [query, setQuery] = useState("");
   const [importPath, setImportPath] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<BudgetItemView | null>(null);
@@ -36,11 +42,16 @@ export function BudgetScreen({ active }: { active: boolean }) {
   const accounts = book?.accounts ?? [];
   const label = (id: string) => accounts.find((a) => a.id === id)?.label ?? id;
   // 회계 구분은 설정에 적은 차례로, 그 안에서는 사업·과목 이름 차례로
+  const inAccount = useMemo(() => (book?.items ?? []).filter((x) => !filter || x.account === filter), [book, filter]);
+  const projects = useMemo(() => projectsOf(inAccount, label), [inAccount, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 회계 구분을 바꿔 고른 세부사업이 목록에 없으면 전체로 본다 (보이는 값과 거르는 값을 같게)
+  const current = projects.find((p) => p.key === project);
   const items = useMemo(() => {
     const order = new Map((book?.accounts ?? []).map((a, i) => [a.id, i]));
-    return (book?.items ?? []).filter((x) => !filter || x.account === filter)
+    const q = query.trim();
+    return inAccount.filter((x) => (!current || projectOf(x) === current.key) && (!q || `${itemPath(x)} ${x.name} ${x.line ?? ""} ${x.code ?? ""}`.includes(q)))
       .sort((a, b) => (order.get(a.account) ?? 99) - (order.get(b.account) ?? 99) || itemPath(a).localeCompare(itemPath(b), "ko") || a.name.localeCompare(b.name, "ko"));
-  }, [book, filter]);
+  }, [book, inAccount, current, query]);
 
   const pickImport = () => void pickFiles({ filters: BUDGET_FILTER, multiple: false }).then((p) => { if (p[0]) setImportPath(p[0]); });
   const shownTotals = filter ? accounts.find((a) => a.id === filter) : book?.totals;
@@ -88,6 +99,15 @@ export function BudgetScreen({ active }: { active: boolean }) {
                   </button>
                 ))}
               </div>
+              <label className="kd-field">
+                <span className="kd-label">세부사업 고르기</span>
+                <select className="kd-input" value={current?.key ?? ""} onChange={(e) => setProject(e.target.value)}>
+                  <option value="">전체 세부사업 ({projects.length}개)</option>
+                  {projects.map((p) => <option key={p.key} value={p.key}>{p.label} · 과목 {p.count}개 · 잔액 {won(p.avail)}원</option>)}
+                </select>
+              </label>
+              {current && <ProjectStatus title={current.label} s={current} warnAt={warnAt} />}
+              <input className="kd-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="과목·사업항목·코드로 찾기 (예: 국내여비)" aria-label="과목 찾기" />
               {shownTotals && <p className="kd-small kd-muted">큰 숫자는 가용 잔액(예산 − 집행 − 품의 중)입니다. 집행률은 품의를 포함합니다.</p>}
               <div className="kd-table-wrap">
                 <table className="kd-table kd-budget-table" aria-label="과목별 예산 현황">
@@ -104,6 +124,7 @@ export function BudgetScreen({ active }: { active: boolean }) {
                         head && <tr key={`g-${g}`} className="kd-group"><td colSpan={8}>{g}</td></tr>,
                         <tr key={it.id} data-retired={!!it.retired}>
                           <td><span className="font-semibold">{it.name}</span>{it.code && <span className="kd-small kd-muted"> ({it.code})</span>}
+                            {it.line && <span className="kd-small kd-muted block">{it.line}</span>}
                             {it.keywords.length > 0 && <span className="kd-small kd-muted block">추천 낱말: {it.keywords.join(", ")}</span>}</td>
                           <td className="kd-r">{won(it.budget)}</td><td className="kd-r">{won(it.paid)}</td><td className="kd-r">{won(it.commit)}</td>
                           <td className="kd-r"><b>{won(it.avail)}</b></td>
@@ -194,10 +215,10 @@ function ImportDialog({ path, onClose, onDone }: { path: string; onClose: () => 
             {r.preview.length > 0 && (
               <div className="kd-table-wrap" style={{ maxHeight: 260 }}>
                 <table className="kd-table kd-budget-table">
-                  <thead><tr><th>회계</th><th>사업</th><th>과목</th><th className="kd-r">예산액(원)</th><th className="kd-r">집행액(원)</th></tr></thead>
+                  <thead><tr><th>회계</th><th>사업</th><th>과목</th><th className="kd-r">예산액(원)</th><th className="kd-r">집행액(원)</th><th className="kd-r">지출 전 원인행위(원)</th></tr></thead>
                   <tbody>
                     {r.preview.map((p, i) => (
-                      <tr key={i}><td>{accounts.find((a) => a.id === p.account)?.label ?? p.account}</td><td className="kd-small">{itemPath(p)}</td><td>{p.name}</td><td className="kd-r">{won(p.budget)}</td><td className="kd-r">{won(p.spent_before)}</td></tr>
+                      <tr key={i}><td>{accounts.find((a) => a.id === p.account)?.label ?? p.account}</td><td className="kd-small">{itemPath(p)}</td><td>{p.name}{p.line && <span className="kd-small kd-muted block">{p.line}</span>}</td><td className="kd-r">{won(p.budget)}</td><td className="kd-r">{won(p.spent_before)}</td><td className="kd-r">{won(p.commit_before ?? 0)}</td></tr>
                     ))}
                   </tbody>
                 </table>

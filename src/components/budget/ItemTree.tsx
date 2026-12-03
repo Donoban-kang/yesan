@@ -5,11 +5,9 @@ import { useMemo } from "react";
 import { Search } from "lucide-react";
 import type { BudgetItemView } from "../../lib/contract";
 import { itemPath, won } from "./useBudget";
+import { projectOf, projectsOf } from "./projects";
 
-/** 세부사업 열쇠 (회계 구분 + 정책 › 단위 › 세부 경로) */
-export const projectOf = (x: BudgetItemView) => `${x.account}|${itemPath(x)}`;
-
-interface Project { key: string; label: string; count: number; avail: number }
+export { projectOf };
 
 export function ItemTree({ items, account, label, itemId, onPick, project, onProject, search, onSearch }: {
   items: BudgetItemView[];
@@ -24,18 +22,14 @@ export function ItemTree({ items, account, label, itemId, onPick, project, onPro
   onSearch: (q: string) => void;
 }) {
   const inAccount = useMemo(() => items.filter((x) => !account || x.account === account), [items, account]);
-  /** 세부사업마다 과목 수·가용 잔액 합계 (과목표 차례 그대로). 다시 불러온 과목표에서 빠진 과목은 세지 않는다 */
-  const projects = useMemo(() => [...inAccount.reduce((m, x) => {
-    const k = projectOf(x);
-    const p = m.get(k) ?? { key: k, label: `${label(x.account)} › ${itemPath(x) || "사업 없음"}`, count: 0, avail: 0 };
-    if (!x.retired) { p.count++; p.avail += x.avail; }
-    return m.set(k, p);
-  }, new Map<string, Project>()).values()], [inAccount, label]);
+  /** 세부사업마다 과목 수·예산·집행·품의 중·가용 잔액 합계 (과목표 차례 그대로). 다시 불러온 과목표에서 빠진 과목은 세지 않는다 */
+  const projects = useMemo(() => projectsOf(inAccount, label), [inAccount, label]);
   // 회계 구분을 바꿔 고른 세부사업이 목록에 없으면 전체로 본다 (보이는 값과 거르는 값을 같게)
-  const current = projects.some((p) => p.key === project) ? project : "";
+  const picked = projects.find((p) => p.key === project);
+  const current = picked ? project : "";
   const q = search.trim();
   const shown = useMemo(
-    () => inAccount.filter((x) => (!current || projectOf(x) === current) && (!q || `${itemPath(x)} ${x.name} ${x.code ?? ""}`.includes(q))),
+    () => inAccount.filter((x) => (!current || projectOf(x) === current) && (!q || `${itemPath(x)} ${x.name} ${x.line ?? ""} ${x.code ?? ""}`.includes(q))),
     [inAccount, current, q],
   );
 
@@ -47,6 +41,7 @@ export function ItemTree({ items, account, label, itemId, onPick, project, onPro
           <option value="">전체 세부사업 ({projects.length}개)</option>
           {projects.map((p) => <option key={p.key} value={p.key}>{p.label} · 과목 {p.count}개 · 잔액 {won(p.avail)}원</option>)}
         </select>
+        {picked && <span className="kd-small kd-muted kd-num">예산 {won(picked.budget)} · 집행 {won(picked.paid)} · 품의 중 {won(picked.commit)} · 가용 잔액 {won(picked.avail)}원 (집행률 {picked.rate.toFixed(1)}%)</span>}
       </label>
       <span className="kd-label">② 과목</span>
       <label className="relative block">
@@ -63,7 +58,7 @@ export function ItemTree({ items, account, label, itemId, onPick, project, onPro
             <div key={x.id}>
               {head && <div className="kd-tree-g">{g}</div>}
               <button type="button" className="kd-tree-row" aria-pressed={itemId === x.id} onClick={() => onPick(x.id)}>
-                <span className="font-semibold">{x.name}{x.code && <span className="kd-small kd-muted"> ({x.code})</span>}</span>
+                <span className="min-w-0"><span className="font-semibold">{x.name}{x.code && <span className="kd-small kd-muted"> ({x.code})</span>}</span>{x.line && <span className="kd-small kd-muted block">{x.line}</span>}</span>
                 <span className="kd-small kd-muted kd-num">잔액 {won(x.avail)}</span>
               </button>
             </div>

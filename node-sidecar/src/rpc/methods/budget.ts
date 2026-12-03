@@ -14,7 +14,7 @@ import { deleteRecord, getRecord, listRecords, purgeRecords } from '../../core/b
 import type { BudgetBundleDoc, BudgetPrecheckBundle } from '../../types/rpc-contract.js';
 import { bool, num, oneOf, optPath, registrar, reqPath, reqPaths, str, strList } from './params.js';
 
-const MAP_KEYS = ['account', 'program', 'unit', 'detail', 'name', 'code', 'budget', 'spent'] as const;
+const MAP_KEYS = ['account', 'program', 'unit', 'detail', 'name', 'code', 'budget', 'spent', 'committed', 'line'] as const;
 
 function mapping(v: unknown): BudgetMapping | undefined {
   if (!v || typeof v !== 'object') return undefined;

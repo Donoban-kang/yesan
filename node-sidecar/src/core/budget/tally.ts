@@ -7,7 +7,7 @@ export const won = (n: number): number => Math.round(Number.isFinite(n) ? n : 0)
 
 export function tallyOf(item: BudgetItem, entries: BudgetEntry[]): BudgetTally {
   let paid = won(item.spent_before);
-  let commit = 0;
+  let commit = won(item.commit_before ?? 0);
   for (const e of entries) {
     if (e.item_id !== item.id || e.synced_at) continue;
     if (e.stage === 'paid') paid += e.amount;

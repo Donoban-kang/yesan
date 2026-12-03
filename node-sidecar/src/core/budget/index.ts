@@ -19,7 +19,7 @@ import { cleanLines, extractInbox } from '../inbox/extract.js';
 import { isIsoDate, todayIso } from '../inbox/dates.js';
 import { outputFile } from '../output/index.js';
 import { findAmounts } from './amount.js';
-import { detectHeader, itemKey, rowsToItems, type ParsedItem } from './mapping.js';
+import { detectHeader, foldHeader, itemKey, rowsToItems, type ParsedItem } from './mapping.js';
 import { readBudgetDoc } from './read-doc.js';
 import { extractVoucher } from './voucher.js';
 import { compareEvidence, readEvidence } from './evidence.js';
@@ -78,7 +78,8 @@ async function readGrid(path: string, signal?: AbortSignal): Promise<string[][]>
   const f = formatOf(path);
   if (!['xlsx', 'xls', 'csv'].includes(f)) throw new Error('예산 과목표는 엑셀(XLSX·XLS) 또는 CSV 파일로 넣으세요.');
   const r = await parseDoc(path, { images: false, signal });
-  const tables = r.blocks.filter((b) => b.type === 'table' && b.table).map((b) => tableGrid(b.table!));
+  // 머리가 두 줄인 표(회계 시스템 내려받기)는 한 줄로 합쳐 읽는다
+  const tables = r.blocks.filter((b) => b.type === 'table' && b.table).map((b) => foldHeader(tableGrid(b.table!)));
   if (!tables.length) throw new Error('파일에서 표를 찾지 못했습니다. 첫 시트에 과목·예산액 칸이 있는 표를 두세요.');
   // 과목 머리를 알아보는 표 가운데 가장 큰 것
   const ok = tables.filter((g) => detectHeader(g)).sort((a, b) => b.length - a.length);
@@ -125,7 +126,13 @@ export async function budgetImport(
     let updated = 0;
     const next: BudgetItem[] = merged.map((it) => {
       const prev = old.get(itemKey(it));
-      if (prev) { old.delete(itemKey(it)); updated++; return { ...prev, ...it, keywords: prev.keywords, retired: undefined }; }
+      if (prev) {
+        old.delete(itemKey(it)); updated++;
+        // 원인행위액 칸이 없는 파일이면 예전 값을 이어 쓰지 않는다 (공식 현황 기준이 바뀐 것)
+        const next: BudgetItem = { ...prev, ...it, line: it.line ?? prev.line, keywords: prev.keywords, retired: undefined };
+        if (it.commit_before === undefined) delete next.commit_before;
+        return next;
+      }
       added++;
       return { id: newId(), ...it, keywords: [] };
     });
@@ -143,6 +150,11 @@ export async function budgetImport(
         synced++;
       }
       if (synced) warnings.push(`지출 대장의 지출 완료 ${synced}줄은 새 과목표의 집행액에 들어간 것으로 보고 잔액 계산에서 뺐습니다.`);
+    }
+    // 앱에서 품의 중으로 기록한 금액은 가져온 원인행위액과 따로 더해진다 (공식 시스템에 이미 들어갔는지는 알 수 없어 지우지 않는다)
+    if (mapping.committed !== undefined) {
+      const open = book.entries.filter((e) => e.stage === 'commit' && !e.synced_at).reduce((n, e) => n + e.amount, 0);
+      if (open > 0) warnings.push(`앱에서 품의 중으로 기록한 ${open.toLocaleString('ko-KR')}원은 가져온 원인행위액과 따로 더해집니다. 공식 시스템에 이미 원인행위로 들어갔다면 지출 대장에서 취소하세요.`);
     }
     book.items = next;
     book.imports.push({ at, file: basename(p.path), sha256, items: merged.length });
@@ -162,7 +174,10 @@ function mergeDupes(list: ParsedItem[]): ParsedItem[] {
   for (const it of list) {
     const k = itemKey(it);
     const prev = by.get(k);
-    if (prev) { prev.budget += it.budget; prev.spent_before += it.spent_before; } else by.set(k, { ...it });
+    if (prev) {
+      prev.budget += it.budget; prev.spent_before += it.spent_before;
+      if (it.commit_before !== undefined) prev.commit_before = (prev.commit_before ?? 0) + it.commit_before;
+    } else by.set(k, { ...it });
   }
   return [...by.values()];
 }
@@ -457,9 +472,9 @@ export async function budgetExport(p: { year?: number; output_path?: string }): 
   const v = viewBook(book);
   const label = new Map(v.accounts.map((a) => [a.id, a.label]));
   const status = [
-    ['회계 구분', '정책사업', '단위사업', '세부사업', '과목', '코드', '예산액', '집행액', '품의 중', '가용 잔액', '집행률(%)', '비고'],
-    ...v.items.map((it) => [label.get(it.account) ?? it.account, it.program, it.unit, it.detail, it.name, it.code ?? '', String(it.budget), String(it.paid), String(it.commit), String(it.avail), String(it.rate), it.retired ? '과목표에 없음' : '']),
-    ['합계', '', '', '', '', '', String(v.totals.budget), String(v.totals.paid), String(v.totals.commit), String(v.totals.avail), String(v.totals.rate), ''],
+    ['회계 구분', '정책사업', '단위사업', '세부사업', '과목', '사업항목', '코드', '예산액', '집행액', '품의 중', '가용 잔액', '집행률(%)', '비고'],
+    ...v.items.map((it) => [label.get(it.account) ?? it.account, it.program, it.unit, it.detail, it.name, it.line ?? '', it.code ?? '', String(it.budget), String(it.paid), String(it.commit), String(it.avail), String(it.rate), it.retired ? '과목표에 없음' : '']),
+    ['합계', '', '', '', '', '', '', String(v.totals.budget), String(v.totals.paid), String(v.totals.commit), String(v.totals.avail), String(v.totals.rate), ''],
   ];
   const name = new Map(v.items.map((it) => [it.id, it]));
   const ledger = [
