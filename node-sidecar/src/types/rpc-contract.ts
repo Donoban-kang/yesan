@@ -636,6 +636,10 @@ export interface BudgetItem {
   budget: number;
   /** 불러올 때의 기집행액 (공식 현황 기준) */
   spent_before: number;
+  /** 불러올 때의 원인행위 중 아직 지출 전인 금액 (원인행위액 − 지출액, 공식 현황 기준). 가용 잔액에서 품의 중으로 뺀다 */
+  commit_before?: number;
+  /** 사업항목 이름 (회계 시스템의 세부사업 아래 예산 줄, 같은 세목이 여럿일 때 가려 보는 이름) */
+  line?: string;
   /** 추천에 쓰는 낱말 (사람이 더한 것) */
   keywords: string[];
   /** 다시 불러온 과목표에서 빠졌지만 기록이 남아 있는 과목 */
@@ -713,6 +717,10 @@ export interface BudgetMapping {
   code?: number;
   budget?: number;
   spent?: number;
+  /** 원인행위액 (지출 전 단계까지 잡힌 금액, 지출액을 포함) */
+  committed?: number;
+  /** 사업항목 이름 */
+  line?: number;
 }
 
 export interface BudgetImportResult {
@@ -721,7 +729,7 @@ export interface BudgetImportResult {
   /** 금액 단위 (1 = 원, 1000 = 천원) */
   unit: number;
   /** 알아본 과목 (dry_run 이면 저장하지 않은 미리보기, 앞 20개) */
-  preview: Array<Pick<BudgetItem, 'account' | 'program' | 'unit' | 'detail' | 'name' | 'code' | 'budget' | 'spent_before'>>;
+  preview: Array<Pick<BudgetItem, 'account' | 'program' | 'unit' | 'detail' | 'name' | 'line' | 'code' | 'budget' | 'spent_before' | 'commit_before'>>;
   added: number;
   updated: number;
   retired: number;

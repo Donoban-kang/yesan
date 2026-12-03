@@ -271,6 +271,7 @@ export function SpendScreen({ active }: { active: boolean }) {
                           <span className="min-w-0">
                             <span className="kd-sug-path block">{label(s.item.account)} · {itemPath(s.item) || "사업 없음"}</span>
                             <span className="kd-sug-name block">{s.item.name}</span>
+                            {s.item.line && <span className="kd-small kd-muted block">{s.item.line}</span>}
                             <span className="kd-chips">{s.reasons.map((r) => <span key={r} className="kd-badge" data-tone={r === "잔액 부족" ? "err" : r === "잔액 충분" ? "ok" : r.startsWith("거래") ? "accent" : undefined}>{r}</span>)}</span>
                           </span>
                           <span className="kd-sug-score"><b>{s.score}</b>{i + 1}순위</span>
@@ -295,6 +296,7 @@ export function SpendScreen({ active }: { active: boolean }) {
                   <div>
                     <span className="kd-sug-path block">{label(item.account)} · {itemPath(item) || "사업 없음"}</span>
                     <span className="kd-sug-name block" style={{ marginBottom: 0 }}>{item.name}</span>
+                    {item.line && <span className="kd-small kd-muted block">{item.line}</span>}
                   </div>
                   {siblings.length > 0 && (
                     <label className="kd-field">

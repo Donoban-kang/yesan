@@ -44,8 +44,8 @@ export const MOCK_BUDGET_SETTINGS: Settings["budget"] = {
 
 const D = "/Users/kim/Documents/받은 공문";
 const items: BudgetItem[] = [
-  { id: "u1", account: "univ", program: "학생 지원", unit: "진로·취업", detail: "진로체험 운영", name: "체험활동 임차료", budget: 6_000_000, spent_before: 2_150_000, keywords: ["버스", "견학"] },
-  { id: "u2", account: "univ", program: "학생 지원", unit: "진로·취업", detail: "진로체험 운영", name: "외부강사 수당", budget: 3_000_000, spent_before: 1_200_000, keywords: [] },
+  { id: "u1", account: "univ", program: "학생 지원", unit: "진로·취업", detail: "진로체험 운영", name: "체험활동 임차료", line: "1. 진로체험 버스 임차", budget: 6_000_000, spent_before: 2_150_000, commit_before: 300_000, keywords: ["버스", "견학"] },
+  { id: "u2", account: "univ", program: "학생 지원", unit: "진로·취업", detail: "진로체험 운영", name: "외부강사 수당", line: "2. 진로 특강 강사료", budget: 3_000_000, spent_before: 1_200_000, keywords: [] },
   { id: "u3", account: "univ", program: "교육 운영", unit: "실험실습", detail: "실험 기자재 확충", name: "기자재 구입", budget: 5_000_000, spent_before: 900_000, keywords: ["현미경"] },
   { id: "u4", account: "univ", program: "교육 운영", unit: "교직원 역량", detail: "직무연수 지원", name: "국내여비", budget: 2_400_000, spent_before: 1_980_000, keywords: [] },
   { id: "g1", account: "glocal", program: "글로컬대학 30", unit: "지역 협업", detail: "지역 협업 포럼", name: "행사운영비", budget: 12_000_000, spent_before: 3_100_000, keywords: ["포럼"] },

@@ -60,6 +60,7 @@ function fixItem(it: BudgetItem): BudgetItem {
     ...it,
     program: it.program ?? '', unit: it.unit ?? '', detail: it.detail ?? '',
     budget: Math.round(Number(it.budget) || 0), spent_before: Math.round(Number(it.spent_before) || 0),
+    ...(it.commit_before ? { commit_before: Math.max(0, Math.round(Number(it.commit_before) || 0)) } : {}),
     keywords: Array.isArray(it.keywords) ? it.keywords.filter((k) => typeof k === 'string') : [],
   };
 }

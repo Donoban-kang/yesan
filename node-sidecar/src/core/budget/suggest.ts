@@ -84,6 +84,7 @@ export function suggestItems(items: BudgetItemView[], entries: BudgetEntry[], s:
     weigh(it.keywords.filter((k) => k.length >= 2), 12);
     weigh(wordsOf(it.name), 12);
     weigh(wordsOf(it.detail), 9);
+    weigh(wordsOf(it.line ?? ''), 8);
     weigh(wordsOf(it.unit), 6);
     weigh(wordsOf(it.program), 4);
     for (const h of hits.slice(0, 3)) reasons.push(`"${h}" 일치`);
