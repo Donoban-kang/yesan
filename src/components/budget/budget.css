@@ -59,6 +59,8 @@
 .kd-stage button small { font-size: var(--fs-caption); font-weight: 500; color: var(--color-text-muted); }
 .kd-stage button[aria-pressed="true"] { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); background: var(--color-accent-subtle); }
 .kd-confirm { border: 1px solid var(--color-accent); border-radius: var(--radius-lg); padding: 14px; background: var(--color-accent-subtle); display: flex; flex-direction: column; gap: 10px; }
+.kd-split-row { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.kd-split-row .kd-amount-input { max-width: 9.5rem; }
 
 /* 예산 현황 */
 .kd-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -98,3 +100,6 @@
 .kd-doc-md th, .kd-doc-md td { border: 1px solid var(--color-border); padding: 4px 8px; vertical-align: top; }
 .kd-doc-md th { background: var(--color-bg-secondary); font-weight: 600; }
 .kd-doc-page { width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: 4px; background: #fff; }
+.kd-ledger-search { display: flex; align-items: center; gap: 6px; flex: 1 1 16rem; min-width: 12rem; }
+.kd-ledger-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: 0.875rem; }
+.kd-ledger-detail td { background: var(--color-accent-subtle); }
