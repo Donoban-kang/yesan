@@ -7,7 +7,25 @@
  * 기관 회계 규정이 우선이며 이 글은 초안이다. 사람 이름은 넣지 않는다.
  */
 
-export type DraftKind = 'travel' | 'purchase' | 'general';
+/** 지출 유형 9종. travel·purchase 는 실제 표본 꼴, 나머지는 같은 번호 짜임의 일반적 꼴(기관 서식이 우선) */
+export type DraftKind = 'meeting' | 'travel' | 'purchase' | 'allowance' | 'print' | 'support' | 'service' | 'paper' | 'general';
+
+/** 유형마다 더 받을 칸 (관련 공문번호·거래처는 모든 유형 공통) */
+export type DraftExtra = 'place' | 'items' | 'headcount' | 'target' | 'method';
+
+export const DRAFT_KINDS: Array<{ value: DraftKind; label: string; extras: Array<{ key: DraftExtra; label: string; placeholder: string }> }> = [
+  { value: 'meeting', label: '간담회비', extras: [{ key: 'place', label: '장소', placeholder: '예: 본관 회의실' }, { key: 'headcount', label: '참석 인원(명)', placeholder: '예: 12' }] },
+  { value: 'travel', label: '출장여비', extras: [{ key: 'place', label: '출장지', placeholder: '예: 가온캠퍼스' }] },
+  { value: 'purchase', label: '물품구매', extras: [{ key: 'items', label: '구입품목 요약', placeholder: '예: 진행문서화일 및 각종 문구류 77개' }] },
+  { value: 'allowance', label: '강사료/수당', extras: [{ key: 'place', label: '장소', placeholder: '예: 가온관 강당' }, { key: 'headcount', label: '지급 인원(명)', placeholder: '예: 2' }] },
+  { value: 'print', label: '인쇄제본', extras: [{ key: 'items', label: '인쇄물 (품명·규격·부수)', placeholder: '예: 사업 결과 자료집 A4 100부' }] },
+  { value: 'support', label: '운영비지원', extras: [{ key: 'target', label: '지원 대상', placeholder: '예: 가온 학습공동체 5팀' }] },
+  { value: 'service', label: '용역/계약', extras: [{ key: 'method', label: '계약 방법', placeholder: '예: 수의계약(견적 비교)' }] },
+  { value: 'paper', label: '논문게재료', extras: [{ key: 'items', label: '학술지 이름', placeholder: '예: 가온교육연구 제12권' }] },
+  { value: 'general', label: '기타', extras: [] },
+];
+
+export const draftKindLabel = (k: DraftKind) => DRAFT_KINDS.find((d) => d.value === k)?.label ?? '기타';
 
 export interface DraftInput {
   kind: DraftKind;
@@ -21,8 +39,16 @@ export interface DraftInput {
   period?: string;
   /** 출장지·장소 */
   place?: string;
-  /** 구입품목 요약 (예: "진행문서화일 및 각종 문구류 77개") */
+  /** 구입품목 요약 (예: "진행문서화일 및 각종 문구류 77개") · 인쇄물 · 학술지 이름 */
   items?: string;
+  /** 거래처 (상호, 계약상대자, 학회) */
+  vendor?: string;
+  /** 참석·지급 인원 */
+  headcount?: number | string;
+  /** 지원 대상 */
+  target?: string;
+  /** 계약 방법 */
+  method?: string;
   amount: number;
   /** 회계 구분 이름 (예: 대학회계) */
   account?: string;
@@ -114,6 +140,83 @@ export function buildDraft(p: DraftInput): Draft {
       ],
     };
   }
+  const money = `금${won(amount)}원(금${koreanAmount(amount)}원)`;
+  const kindOut = (title: string, memo: Array<[string, string] | null>, checklist: Draft['checklist']): Draft => ({
+    title: `${title}${tail}`,
+    memo: numbered([...memo, ['지출과목', `${account}-${subject || '(과목)'}`]]) + '. 끝.',
+    checklist,
+  });
+  const related = clean(p.related);
+  const vendor = clean(p.vendor);
+  const rel: [string, string] | null = related ? ['관련', related] : null;
+  const content = clean(p.content) || contentOf(p.title);
+  const when = [clean(p.period), clean(p.place)].filter(Boolean).join(', ');
+  const heads = String(p.headcount ?? '').replace(/[^\d]/g, '');
+  const name = contentOf(p.title);
+  if (p.kind === 'meeting') {
+    return kindOut(`${name || '업무 협의'} 간담회비 지출`, [
+      rel, ['내용', content ? `${content.replace(/\s*간담회$/, '')} 간담회` : '(간담회 목적)'], ['일시 및 장소', when || '(일시, 장소)'],
+      ['참석인원', heads ? `${heads}명` : '(인원)'], ['지출금액', money],
+    ], [
+      { item: '간담회 개최 계획 (내부결재)', check: '목적·일시·참석 범위가 적요와 같은지, 업무와 관련된 자리인지' },
+      { item: '참석자 명단 (서명)', check: '인원이 적요와 같은지, 1인당 금액이 기관 회의비·업무추진비 기준 안인지' },
+      { item: '카드 영수증 (가맹점 상세 내역)', check: '결제일이 간담회 날과 같은지, 제한 업종(주점 등)이 아닌지, 거래처가 같은지' },
+      { item: '회의록 또는 결과 메모', check: '간담회를 실제로 열었다는 기록이 있는지' },
+    ]);
+  }
+  if (p.kind === 'allowance') {
+    return kindOut(`${name || '교육'} 강사료(수당) 지급`, [
+      rel, ['내용', content || '(강의·자문 내용)'], ['일시 및 장소', when || '(일시, 장소)'],
+      ['지급대상', heads ? `${heads}명(개인별 명세 붙임)` : '(인원, 개인별 명세 붙임)'], ['지급금액', `${money}, 세전`],
+    ], [
+      { item: '강사 위촉·요청 문서 (내부결재)', check: '강의(자문) 일시·시간·내용이 적요와 같은지' },
+      { item: '강사료 지급 명세서', check: '기관 강사료 기준의 등급·단가·시간으로 셈했는지, 소득 구분(기타·사업)과 원천징수 세액이 맞는지, 합계가 지급금액과 같은지' },
+      { item: '강의(활동) 확인서 또는 출석부', check: '실제로 강의·활동했다는 기록이 있는지' },
+      { item: '이력 자료·통장 사본', check: '등급 구분 근거가 있는지, 개인정보 수집·이용 동의를 받았는지 (화면 밖 보관 기간 지키기)' },
+    ]);
+  }
+  if (p.kind === 'print') {
+    return kindOut(`${name || '홍보물'} 인쇄(제본)`, [
+      ['건 명', `${name || '홍보물'} 인쇄(제본)`], ['인쇄물', clean(p.items) || '(품명, 규격, 부수)'],
+      vendor ? ['거래처', vendor] : null, ['지출금액', `금 ${won(amount)}원 이내`],
+    ], [
+      { item: '견적서', check: '거래처 상호·사업자번호, 품명·규격·부수, 합계(공급가 + 세액)' },
+      { item: '인쇄 시안 (교정본)', check: '내용 확인을 마쳤는지, 기관 상징·사업명 표기가 맞는지' },
+      { item: '검사·검수서', check: '납품 부수가 견적서와 같은지, 검사자와 검수자가 다른 사람인지' },
+      { item: '세금계산서 또는 카드 영수증', check: '거래처·금액·날짜가 결의서와 같은지' },
+    ]);
+  }
+  if (p.kind === 'support') {
+    return kindOut(`${name || '사업'} 운영비 지원`, [
+      rel, ['내용', content || '(지원 목적)'], ['지원대상', clean(p.target) || '(지원 대상)'], ['지원금액', money],
+    ], [
+      { item: '지원 근거 (사업계획·협약·선정 결과)', check: '지원 대상과 금액이 근거 문서와 같은지' },
+      { item: '지원금 신청서·지급 계좌', check: '받는 쪽 이름과 계좌 예금주가 같은지' },
+      { item: '정산 안내', check: '정산 방법·기한과 집행 잔액 반납이 안내되었는지' },
+    ]);
+  }
+  if (p.kind === 'service') {
+    return kindOut(`${name || '○○'} 용역 계약`, [
+      ['건 명', `${name || '(용역 이름)'} 용역`], ['계약상대자', vendor || '(상호)'], ['계약기간', clean(p.period) || '(기간)'],
+      ['계약방법', clean(p.method) || '(수의계약·입찰 등)'], ['계약금액', money],
+    ], [
+      { item: '과업지시서', check: '과업 내용·기간·산출물이 적요와 같은지' },
+      { item: '견적서 (비교 견적)', check: '기관 계약 규정의 금액 기준에 맞는 견적 수와 계약 방법인지' },
+      { item: '계약서 (기관 서식)', check: '계약상대자·금액·기간이 결의서와 같은지, 필요한 서약서가 붙었는지' },
+      { item: '계약상대자 서류 (사업자등록증·통장 사본)', check: '상호·사업자번호·예금주가 같은지' },
+      { item: '검사·검수조서 (완료 뒤)', check: '산출물을 받았는지, 날짜가 계약기간 안인지' },
+    ]);
+  }
+  if (p.kind === 'paper') {
+    return kindOut(`${name || '논문'} 게재료 지급`, [
+      rel, ['내용', `논문 게재료 지급${clean(p.items) ? ` (${clean(p.items)})` : ''}`], ['거래처', vendor || '(학회 이름)'], ['지급금액', money],
+    ], [
+      { item: '게재 확정(승인) 통지', check: '논문 제목·학술지가 적요와 같은지' },
+      { item: '게재료 청구서', check: '학회 이름·금액·입금 계좌가 맞는지' },
+      { item: '영수증 또는 세금계산서', check: '금액·날짜·거래처가 결의서와 같은지' },
+      { item: '논문 사사 표기', check: '재원 사업명이 논문에 적혔는지 (사업 지침에 따라)' },
+    ]);
+  }
   const title = clean(p.title) || '(건명)';
   return {
     title: `${title}${tail}`,
@@ -130,6 +233,43 @@ export function buildDraft(p: DraftInput): Draft {
   };
 }
 
+/** [이름, 값] 목록 → "1. 이름: 값 2. …" (빈 항목은 건너뛰고 번호를 당긴다) */
+function numbered(parts: Array<[string, string] | null>): string {
+  return parts.filter((x): x is [string, string] => !!x).map(([k, v], i) => `${i + 1}. ${k}: ${v}`).join(' ');
+}
+
+/** 전체 요약 (한 번에 복사): 유형·건명·금액·과목·거래처·관련 공문·적요·증빙. title·memo 는 사람이 고친 글을 넘긴다 */
+export function buildSummary(p: DraftInput, d: { title: string; memo: string; checklist: Draft['checklist'] }): string {
+  const amount = Math.round(p.amount);
+  const subject = clean(p.subject);
+  return [
+    `지출 유형: ${draftKindLabel(p.kind)}`,
+    `건명: ${clean(d.title)}`,
+    `금액: 금${won(amount)}원(금${koreanAmount(amount)}원)`,
+    `예산과목: ${clean(p.account) || '대학회계'}-${subject || '(과목)'}`,
+    clean(p.vendor) ? `거래처: ${clean(p.vendor)}` : '',
+    clean(p.related) ? `관련 공문: ${clean(p.related)}` : '',
+    `적요: ${clean(d.memo)}`,
+    `증빙: ${d.checklist.map((c) => c.item).join(', ')}`,
+  ].filter(Boolean).join('\n');
+}
+
+/** 입력용 복사 창의 칸 (회계 시스템에 옮겨 적는 차례: 건명 → 금액 → 적요 → 거래처 → 예산과목 → 관련 공문).
+ *  금액은 쉼표 없는 숫자(입력 칸용)와 한글을 따로 둔다. 빈 값 칸은 뺀다. title·memo 는 사람이 고친 글 */
+export function buildCopyFields(p: DraftInput, d: { title: string; memo: string }): Array<{ label: string; value: string }> {
+  const amount = Math.round(p.amount);
+  const subject = clean(p.subject);
+  return [
+    { label: '건명', value: clean(d.title) },
+    { label: '금액', value: String(amount) },
+    { label: '금액(한글)', value: `금${koreanAmount(amount)}원` },
+    { label: '적요', value: clean(d.memo) },
+    { label: '거래처', value: clean(p.vendor) },
+    { label: '예산과목', value: subject ? `${clean(p.account) || '대학회계'}-${subject}` : '' },
+    { label: '관련 공문', value: clean(p.related) },
+  ].filter((f) => f.value);
+}
+
 /** 건명 끝의 "(MM.DD)" 지출일 표시를 뗀다 (사용자가 고친 건명으로 품의서 초안을 만들 때) */
 export function stripDateTail(title: string): string {
   return title.replace(/\s*\(\d{2}\.\d{2}\)\s*$/, '').trim();
@@ -138,7 +278,11 @@ export function stripDateTail(title: string): string {
 /** 거래 성격 → 초안 갈래 */
 export function draftKindOf(nature?: string): DraftKind {
   if (nature === '여비') return 'travel';
-  if (nature === '구입' || nature === '인쇄') return 'purchase';
+  if (nature === '구입') return 'purchase';
+  if (nature === '인쇄') return 'print';
+  if (nature === '수당') return 'allowance';
+  if (nature === '회의') return 'meeting';
+  if (nature === '용역') return 'service';
   return 'general';
 }
 
@@ -186,12 +330,18 @@ export function buildProposalMarkdown(p: DraftInput & { org_unit?: string }): st
     return lines.join('\n');
   }
   const name = title || '○○';
-  lines.push(`# ${name.replace(/\s*(안내|알림|협조\s*요청)$/, '')} 경비 지출 품의`, '');
+  const label = p.kind === 'general' ? '경비' : draftKindLabel(p.kind);
+  lines.push(`# ${name.replace(/\s*(안내|알림|협조\s*요청)$/, '')} ${label} 지출 품의`, '');
   if (related) lines.push(`${n++}. 관련: ${related}`);
+  const rows: Array<[string, string]> = [
+    ['건명', name],
+    ['내용', clean(p.content) || contentOf(p.title) || '○○'],
+    ...(clean(p.vendor) ? [['거래처', clean(p.vendor)] as [string, string]] : []),
+    ['소요금액', money],
+    ['예산과목', `${account}-${subject}`],
+  ];
+  const LETTER = '가나다라마바사';
   lines.push(`${n++}. ${related ? '위 관련으로 ' : ''}소요 경비를 아래와 같이 지출하고자 합니다.`,
-    `  가. 건명: ${name}`,
-    `  나. 내용: ${clean(p.content) || contentOf(p.title) || '○○'}`,
-    `  다. 소요금액: ${money}`,
-    `  라. 예산과목: ${account}-${subject}  끝.`);
+    ...rows.map(([k, v], i) => `  ${LETTER[i]}. ${k}: ${v}${i === rows.length - 1 ? '  끝.' : ''}`));
   return lines.join('\n');
 }

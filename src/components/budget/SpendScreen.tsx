@@ -2,7 +2,7 @@
  *  ① 공문 ② 읽은 값 확인 ③ 과목 고르기 ④ 반영 전 잔액 확인. 반영은 늘 사람이 누르고 한 번 더 확인한다 */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChartColumn, FilePlus2, NotebookPen, Sparkles, Wallet } from "lucide-react";
+import { Check, ChartColumn, FilePlus2, NotebookPen, Split, Sparkles, Wallet } from "lucide-react";
 import type { BudgetBundle, BudgetItemView, BudgetSuggestion, RpcResult } from "../../lib/contract";
 import { useApp } from "../../state/app";
 import { rpc, errorText } from "../../lib/rpc";
@@ -15,6 +15,7 @@ import { Seg } from "../common/Field";
 import { Empty, ErrorLine, Note, Working } from "../common/Status";
 import { budgetChanged, itemPath, BUNDLE_FILTER, parseWon, useBudgetBook, won } from "./useBudget";
 import { VoucherDraft } from "./VoucherDraft";
+import { SplitApply } from "./SplitApply";
 import { GuideRefs } from "./GuideRefs";
 import { ItemTree, projectOf } from "./ItemTree";
 import { DocContent } from "./DocContent";
@@ -47,7 +48,9 @@ export function SpendScreen({ active }: { active: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState("");
-  const [done, setDone] = useState<{ name: string; amount: number; avail: number; warning?: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; amount: number; avail?: number; warning?: string } | null>(null);
+  /** 여러 과목에 나눠 반영 (결의서 한 건을 한 묶음으로) */
+  const [splitting, setSplitting] = useState(false);
   const [again, setAgain] = useState(false);
 
   const bundle = analysis.result;
@@ -71,7 +74,7 @@ export function SpendScreen({ active }: { active: boolean }) {
   const analyze = useCallback(async (paths: string[]) => {
     if (!paths.length) return;
     if (busyRef.current) { toast("앞 서류를 읽는 중입니다. 다 읽은 뒤 다시 넣으세요.", "info"); return; }
-    setConfirming(false); setDone(null); setApplyError(""); setMemo(""); setAgain(false); subjectsRef.current = undefined;
+    setConfirming(false); setDone(null); setApplyError(""); setMemo(""); setAgain(false); setSplitting(false); subjectsRef.current = undefined;
     const b = await analysis.run(({ signal, onProgress }) => rpc("budget_bundle", { paths }, { signal, onProgress }));
     if (!b) return;
     const r = b.analysis;
@@ -328,7 +331,7 @@ export function SpendScreen({ active }: { active: boolean }) {
                         <button type="button" className="kd-link kd-small" onClick={() => { setAgain(true); setDone(null); }}>다른 과목에 나눠 더 반영하기</button>
                       </span>
                     </Note>
-                  ) : over ? (
+                  ) : splitting ? null : over ? (
                     <Note tone="err">잔액이 {won(-after)}원 모자랍니다. {overBlock ? "설정이 \"잔액을 넘는 반영 막기\"라 반영할 수 없습니다. " : ""}다른 과목을 고르거나 예산 변경(전용·추경) 여부를 회계 담당과 확인하세요.</Note>
                   ) : warn ? (
                     <Note tone="warn">반영하면 집행률이 경고 기준 {warnAt}%를 넘습니다. 남은 사업 일정을 확인하세요.</Note>
@@ -342,7 +345,15 @@ export function SpendScreen({ active }: { active: boolean }) {
                     <span className="kd-label">메모 (선택)</span>
                     <input className="kd-input" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 계약 업체, 결의서 번호" />
                   </label>
-                  {confirming ? (
+                  {splitting ? (
+                    <SplitApply key={`${a!.path}#${amount}`} analysis={a!} items={items} itemId={item.id} amount={amount} stage={stage} again={again} overBlock={overBlock} label={label}
+                      memo={[memo.trim(), evidenceNote].filter(Boolean).join(" / ") || undefined}
+                      onClose={() => setSplitting(false)}
+                      onDone={(r) => {
+                        setDone({ name: r.items.map((x) => `${x.name}(남은 예산 ${won(x.avail)}원)`).join(", "), amount, ...(r.warnings.length ? { warning: r.warnings.join(" ") } : {}) });
+                        setSplitting(false); setAgain(false);
+                      }} />
+                  ) : confirming ? (
                     <div className="kd-confirm" role="alertdialog" aria-label="반영 확인">
                       <b>이렇게 반영할까요?</b>
                       <span className="kd-small">{item.name}에 <b className="kd-num">{won(amount)}원</b>을 <b>{stage === "commit" ? "품의(집행 예정)" : "지출 완료"}</b>로 기록합니다.{a?.doc_number ? ` 근거 공문: ${a.doc_number}` : ""}</span>
@@ -356,11 +367,14 @@ export function SpendScreen({ active }: { active: boolean }) {
                     <Button size="lg" onClick={() => { setDone(null); setConfirming(true); }} disabled={!a || amount <= 0 || (over && overBlock)}
                       data-tip={!a ? "공문을 먼저 넣으세요." : amount <= 0 ? "금액을 적으세요." : undefined}><Check size={15} /> 예산에 반영</Button>
                   )}
+                  {!splitting && !confirming && a && amount > 0 && (
+                    <button type="button" className="kd-link kd-small flex items-center gap-1" onClick={() => { setDone(null); setSplitting(true); }}><Split size={13} aria-hidden="true" /> 여러 과목에 나눠 반영 (결의서 예산 줄이 여럿일 때)</button>
+                  )}
                   </>}
                   <ErrorLine message={applyError} />
                   {done && !already && (
                     <Note tone={done.warning ? "warn" : "ok"}>
-                      {done.name}에 {won(done.amount)}원을 반영했습니다. 남은 예산 {won(done.avail)}원.{done.warning ? ` ${done.warning}` : ""}
+                      {done.name}에 {won(done.amount)}원을 반영했습니다.{done.avail !== undefined ? ` 남은 예산 ${won(done.avail)}원.` : ""}{done.warning ? ` ${done.warning}` : ""}
                       <button type="button" className="kd-link kd-small ml-2" onClick={() => go("ledger")}>지출 대장 보기</button>
                     </Note>
                   )}

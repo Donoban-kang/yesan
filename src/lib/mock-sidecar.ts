@@ -655,12 +655,13 @@ export async function mockCall(method: string, params: Record<string, unknown>, 
 }
 
 export function mockCommand(cmd: string, _args: Record<string, unknown>): unknown {
-  void _args;
   if (cmd === "sidecar_status") return "ready";
   if (cmd === "shell_menu_status") return { supported: true, installed: shellInstalled, kind: "quick-action" };
   if (cmd === "shell_menu_install") { shellInstalled = true; return null; }
   if (cmd === "shell_menu_uninstall") { shellInstalled = false; return null; }
   if (cmd === "save_clipboard_text" || cmd === "save_clipboard_image") return joinPath(DOCS_DIR, "붙여넣은 글.txt");
+  // 입력용 복사 창: 브라우저 미리보기에서는 새 창(팝업)으로 같은 주소를 연다
+  if (cmd === "copy_helper_open") { window.open(`${window.location.pathname}?copy=${encodeURIComponent(JSON.stringify({ title: _args.title, fields: _args.fields }))}`, "copyhelper", "width=400,height=600"); return null; }
   return null;
 }
 

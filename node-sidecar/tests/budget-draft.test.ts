@@ -1,7 +1,7 @@
 /** 결의서 입력 초안 — 실제 표본의 적요 꼴을 따른 여비·물품 구매 글, 한글 금액, 증빙 확인표 (가상 값) */
 
 import { describe, it, expect } from 'vitest';
-import { buildDraft, draftKindOf, koreanAmount, stripDateTail, subjectName } from '../src/core/budget/draft.js';
+import { DRAFT_KINDS, buildCopyFields, buildDraft, buildSummary, draftKindOf, koreanAmount, stripDateTail, subjectName } from '../src/core/budget/draft.js';
 
 describe('결의서 입력 초안', () => {
   it('한글 금액 (회계 서류처럼 1 도 "일")', () => {
@@ -32,6 +32,75 @@ describe('결의서 입력 초안', () => {
     expect(draftKindOf('여비')).toBe('travel');
     expect(draftKindOf('구입')).toBe('purchase');
     expect(draftKindOf('행사')).toBe('general');
+    expect(draftKindOf('인쇄')).toBe('print');
+    expect(draftKindOf('수당')).toBe('allowance');
+    expect(draftKindOf('회의')).toBe('meeting');
+    expect(draftKindOf('용역')).toBe('service');
+  });
+});
+
+describe('지출유형 9종 적요 꼴', () => {
+  it('9종이 모두 있고, 유형마다 적요가 번호 짜임·한 줄·끝 표시를 갖는다', () => {
+    expect(DRAFT_KINDS.map((k) => k.label)).toEqual(['간담회비', '출장여비', '물품구매', '강사료/수당', '인쇄제본', '운영비지원', '용역/계약', '논문게재료', '기타']);
+    for (const k of DRAFT_KINDS) {
+      const d = buildDraft({ kind: k.value, amount: 120_000, subject: '일반수용비' });
+      expect(d.memo.startsWith('1. ')).toBe(true);
+      expect(d.memo).not.toContain('\n');
+      expect(d.memo).toContain('120,000');
+      expect(d.checklist.length).toBeGreaterThan(0);
+      if (k.value !== 'travel') expect(d.memo.endsWith('끝.')).toBe(true);
+    }
+  });
+
+  it('간담회비: 관련·내용·일시 및 장소·참석인원·지출금액(한글)·지출과목', () => {
+    const d = buildDraft({ kind: 'meeting', title: '가온 학습공동체 운영 협의회 개최 안내', related: '가온지원과-2001(2026.12.01.)', period: '2026.12.10. 12:00', place: '본관 회의실', headcount: '12명', amount: 240_000, account: '대학회계', subject: '회의비', date: '2026-12-10' });
+    expect(d.title).toBe('가온 학습공동체 운영 협의회 간담회비 지출(12.10)');
+    expect(d.memo).toBe('1. 관련: 가온지원과-2001(2026.12.01.) 2. 내용: 가온 학습공동체 운영 협의회 간담회 3. 일시 및 장소: 2026.12.10. 12:00, 본관 회의실 4. 참석인원: 12명 5. 지출금액: 금240,000원(금이십사만원) 6. 지출과목: 대학회계-회의비. 끝.');
+  });
+
+  it('관련 공문이 없으면 그 항목을 빼고 번호를 당긴다', () => {
+    const d = buildDraft({ kind: 'support', title: '학습공동체 지원', target: '5팀', amount: 1_000_000, subject: '운영비' });
+    expect(d.memo).toBe('1. 내용: 학습공동체 지원 2. 지원대상: 5팀 3. 지원금액: 금1,000,000원(금일백만원) 4. 지출과목: 대학회계-운영비. 끝.');
+  });
+
+  it('인쇄제본·용역·논문게재료는 거래처를 적요에 넣는다', () => {
+    expect(buildDraft({ kind: 'print', title: '결과 자료집', items: 'A4 100부', vendor: '가온인쇄', amount: 500_000 }).memo).toContain('3. 거래처: 가온인쇄 4. 지출금액: 금 500,000원 이내');
+    const s = buildDraft({ kind: 'service', title: '홈페이지 개편', vendor: '(주)가온소프트', period: '2027.1.~3.', method: '수의계약', amount: 9_000_000 }).memo;
+    expect(s).toContain('2. 계약상대자: (주)가온소프트 3. 계약기간: 2027.1.~3. 4. 계약방법: 수의계약');
+    expect(buildDraft({ kind: 'paper', items: '가온교육연구', vendor: '가온교육학회', amount: 300_000 }).memo).toContain('1. 내용: 논문 게재료 지급 (가온교육연구) 2. 거래처: 가온교육학회');
+  });
+
+  it('강사료: 사람 이름 없이 인원과 세전 금액', () => {
+    const d = buildDraft({ kind: 'allowance', title: '교직원 연수', headcount: 2, amount: 600_000 });
+    expect(d.memo).toContain('지급대상: 2명(개인별 명세 붙임)');
+    expect(d.memo).toContain('금600,000원(금육십만원), 세전');
+    expect(d.checklist.some((c) => c.check.includes('원천징수'))).toBe(true);
+  });
+
+  it('전체 요약: 유형·건명·금액·과목·거래처·관련 공문·적요·증빙을 한 글로 (고친 건명·적요 그대로)', () => {
+    const input = { kind: 'print' as const, title: '결과 자료집', vendor: '가온인쇄', related: '가온지원과-3(2026.12.02.)', amount: 500_000, account: '대학회계', subject: '일반수용비' };
+    const d = buildDraft(input);
+    const s = buildSummary(input, { ...d, title: '고친 건명' });
+    expect(s.split('\n')).toEqual([
+      '지출 유형: 인쇄제본',
+      '건명: 고친 건명',
+      '금액: 금500,000원(금오십만원)',
+      '예산과목: 대학회계-일반수용비',
+      '거래처: 가온인쇄',
+      '관련 공문: 가온지원과-3(2026.12.02.)',
+      `적요: ${d.memo}`,
+      `증빙: ${d.checklist.map((c) => c.item).join(', ')}`,
+    ]);
+    expect(buildSummary({ kind: 'general', amount: 1 }, buildDraft({ kind: 'general', amount: 1 }))).not.toContain('거래처');
+  });
+
+  it('입력용 복사 창 칸: 건명→금액(숫자)→금액(한글)→적요→거래처→예산과목→관련 공문, 빈 칸은 뺀다', () => {
+    const input = { kind: 'print' as const, title: '결과 자료집', vendor: '가온인쇄', amount: 1_500_000, account: '대학회계', subject: '일반수용비' };
+    const f = buildCopyFields(input, { title: '결과 자료집 인쇄(제본)', memo: '1. 건 명: …' });
+    expect(f.map((x) => x.label)).toEqual(['건명', '금액', '금액(한글)', '적요', '거래처', '예산과목']);
+    expect(f[1].value).toBe('1500000');
+    expect(f[2].value).toBe('금일백오십만원');
+    expect(f[5].value).toBe('대학회계-일반수용비');
   });
 });
 
@@ -56,6 +125,11 @@ describe('품의서 기안문 초안 (F-10)', () => {
     const g = buildProposalMarkdown({ kind: 'general', amount: 1_000 });
     expect(g).toContain('  다. 소요금액: 금1,000원(금일천원)');
     expect(g.trim().endsWith('끝.')).toBe(true);
+
+    const m = buildProposalMarkdown({ kind: 'print', title: '결과 자료집', vendor: '가온인쇄', amount: 500_000, subject: '일반수용비' });
+    expect(m.split('\n')[0]).toBe('# 결과 자료집 인쇄제본 지출 품의');
+    expect(m).toContain('  다. 거래처: 가온인쇄');
+    expect(m).toContain('  마. 예산과목: ○○회계-일반수용비  끝.');
   });
 
   it('만든 글이 기안문 HWPX 로 만들어진다 (generate_hwpx)', async () => {
