@@ -89,6 +89,7 @@ pub fn run() {
             commands::settings::update_settings,
             commands::clipboard::save_clipboard_image,
             commands::clipboard::save_clipboard_text,
+            commands::copy_helper::copy_helper_open,
             shell::shell_menu_status,
             shell::shell_menu_install,
             shell::shell_menu_uninstall,

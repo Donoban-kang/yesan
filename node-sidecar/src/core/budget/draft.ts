@@ -254,6 +254,22 @@ export function buildSummary(p: DraftInput, d: { title: string; memo: string; ch
   ].filter(Boolean).join('\n');
 }
 
+/** 입력용 복사 창의 칸 (회계 시스템에 옮겨 적는 차례: 건명 → 금액 → 적요 → 거래처 → 예산과목 → 관련 공문).
+ *  금액은 쉼표 없는 숫자(입력 칸용)와 한글을 따로 둔다. 빈 값 칸은 뺀다. title·memo 는 사람이 고친 글 */
+export function buildCopyFields(p: DraftInput, d: { title: string; memo: string }): Array<{ label: string; value: string }> {
+  const amount = Math.round(p.amount);
+  const subject = clean(p.subject);
+  return [
+    { label: '건명', value: clean(d.title) },
+    { label: '금액', value: String(amount) },
+    { label: '금액(한글)', value: `금${koreanAmount(amount)}원` },
+    { label: '적요', value: clean(d.memo) },
+    { label: '거래처', value: clean(p.vendor) },
+    { label: '예산과목', value: subject ? `${clean(p.account) || '대학회계'}-${subject}` : '' },
+    { label: '관련 공문', value: clean(p.related) },
+  ].filter((f) => f.value);
+}
+
 /** 건명 끝의 "(MM.DD)" 지출일 표시를 뗀다 (사용자가 고친 건명으로 품의서 초안을 만들 때) */
 export function stripDateTail(title: string): string {
   return title.replace(/\s*\(\d{2}\.\d{2}\)\s*$/, '').trim();

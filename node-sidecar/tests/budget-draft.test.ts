@@ -1,7 +1,7 @@
 /** 결의서 입력 초안 — 실제 표본의 적요 꼴을 따른 여비·물품 구매 글, 한글 금액, 증빙 확인표 (가상 값) */
 
 import { describe, it, expect } from 'vitest';
-import { DRAFT_KINDS, buildDraft, buildSummary, draftKindOf, koreanAmount, stripDateTail, subjectName } from '../src/core/budget/draft.js';
+import { DRAFT_KINDS, buildCopyFields, buildDraft, buildSummary, draftKindOf, koreanAmount, stripDateTail, subjectName } from '../src/core/budget/draft.js';
 
 describe('결의서 입력 초안', () => {
   it('한글 금액 (회계 서류처럼 1 도 "일")', () => {
@@ -92,6 +92,15 @@ describe('지출유형 9종 적요 꼴', () => {
       `증빙: ${d.checklist.map((c) => c.item).join(', ')}`,
     ]);
     expect(buildSummary({ kind: 'general', amount: 1 }, buildDraft({ kind: 'general', amount: 1 }))).not.toContain('거래처');
+  });
+
+  it('입력용 복사 창 칸: 건명→금액(숫자)→금액(한글)→적요→거래처→예산과목→관련 공문, 빈 칸은 뺀다', () => {
+    const input = { kind: 'print' as const, title: '결과 자료집', vendor: '가온인쇄', amount: 1_500_000, account: '대학회계', subject: '일반수용비' };
+    const f = buildCopyFields(input, { title: '결과 자료집 인쇄(제본)', memo: '1. 건 명: …' });
+    expect(f.map((x) => x.label)).toEqual(['건명', '금액', '금액(한글)', '적요', '거래처', '예산과목']);
+    expect(f[1].value).toBe('1500000');
+    expect(f[2].value).toBe('금일백오십만원');
+    expect(f[5].value).toBe('대학회계-일반수용비');
   });
 });
 

@@ -64,7 +64,7 @@ export function SplitApply({ analysis: a, items, itemId, amount, stage, memo, ag
                 <input className="kd-input" aria-label="줄 메모" placeholder="메모 (선택)" value={p.memo} onChange={(e) => set(p.key, { memo: e.target.value })} />
                 <Button size="sm" variant="ghost" aria-label="이 줄 지우기" onClick={() => { setParts((ps) => ps.filter((x) => x.key !== p.key)); setConfirming(false); }} disabled={parts.length <= 1}><Trash2 size={13} /></Button>
               </div>
-              {left !== undefined && <span className="kd-small" style={left < 0 ? { color: "var(--color-error)" } : { color: "var(--color-muted)" }}>반영 후 잔액 {left < 0 ? "−" : ""}{won(Math.abs(left))}원</span>}
+              {left !== undefined && <span className="kd-small" style={left < 0 ? { color: "var(--color-error)" } : { color: "var(--color-text-muted)" }}>반영 후 잔액 {left < 0 ? "−" : ""}{won(Math.abs(left))}원</span>}
             </div>
           );
         })}

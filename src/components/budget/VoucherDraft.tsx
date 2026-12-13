@@ -1,10 +1,10 @@
 /** 결의서 입력 초안 — 고른 과목·금액으로 회계 시스템에 옮겨 적을 건명·적요와 증빙 확인표 (core/budget/draft 의 순수 함수) */
 
 import { useMemo, useState } from "react";
-import { ClipboardCopy, ClipboardList, FileDown, ListChecks, RotateCcw } from "lucide-react";
+import { AppWindow, ClipboardCopy, ClipboardList, FileDown, ListChecks, RotateCcw } from "lucide-react";
 import type { BudgetAnalysis, BudgetItemView } from "../../lib/contract";
-import { DRAFT_KINDS, buildDraft, buildProposalMarkdown, buildSummary, draftKindLabel, draftKindOf, subjectName, type DraftExtra, type DraftInput, type DraftKind } from "../../../node-sidecar/src/core/budget/draft";
-import { rpc } from "../../lib/rpc";
+import { DRAFT_KINDS, buildCopyFields, buildDraft, buildProposalMarkdown, buildSummary, draftKindLabel, draftKindOf, subjectName, type DraftExtra, type DraftInput, type DraftKind } from "../../../node-sidecar/src/core/budget/draft";
+import { errorText, invokeCmd, rpc } from "../../lib/rpc";
 import { useTask } from "../../hooks/useTask";
 import { ErrorLine, Note, SavedFile, Working } from "../common/Status";
 import { useApp } from "../../state/app";
@@ -103,7 +103,11 @@ export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysi
           </Note>
         )}
         <p className="kd-small kd-muted">건명·적요는 고쳐 쓸 수 있습니다. 고친 글은 지출 유형마다 따로 남고, 복사하면 고친 글이 복사됩니다. {draftKindLabel(kind)} 꼴은 일반적인 짜임이며 기관 서식이 우선합니다.</p>
-        <div><Button size="sm" variant="secondary" onClick={() => void copy(buildSummary(input, { title, memo, checklist: d.checklist }), "전체 요약")} data-tip="유형·건명·금액·과목·거래처·관련 공문·적요·증빙 목록을 한 번에"><ClipboardList size={13} /> 전체 요약 복사</Button></div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" variant="secondary" onClick={() => void copy(buildSummary(input, { title, memo, checklist: d.checklist }), "전체 요약")} data-tip="유형·건명·금액·과목·거래처·관련 공문·적요·증빙 목록을 한 번에"><ClipboardList size={13} /> 전체 요약 복사</Button>
+          <Button size="sm" variant="secondary" onClick={() => void invokeCmd("copy_helper_open", { title: `${draftKindLabel(kind)} · ${title}`, fields: buildCopyFields(input, { title, memo }) }).catch((e) => toast(errorText(e), "error"))}
+            data-tip="항상 위에 뜨는 작은 창에서 칸을 하나씩 복사해 회계 시스템에 붙여 넣습니다"><AppWindow size={13} /> 입력용 복사 창</Button>
+        </div>
       </div>
       <div className="flex flex-col gap-1.5">
         {proposal.busy ? <Working label="품의서 초안을 만드는 중" /> : (
