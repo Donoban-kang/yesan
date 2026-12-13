@@ -1,9 +1,9 @@
 /** 결의서 입력 초안 — 고른 과목·금액으로 회계 시스템에 옮겨 적을 건명·적요와 증빙 확인표 (core/budget/draft 의 순수 함수) */
 
 import { useMemo, useState } from "react";
-import { ClipboardCopy, FileDown, ListChecks, RotateCcw } from "lucide-react";
+import { ClipboardCopy, ClipboardList, FileDown, ListChecks, RotateCcw } from "lucide-react";
 import type { BudgetAnalysis, BudgetItemView } from "../../lib/contract";
-import { buildDraft, buildProposalMarkdown, draftKindOf, subjectName, type DraftKind } from "../../../node-sidecar/src/core/budget/draft";
+import { DRAFT_KINDS, buildDraft, buildProposalMarkdown, buildSummary, draftKindLabel, draftKindOf, subjectName, type DraftExtra, type DraftInput, type DraftKind } from "../../../node-sidecar/src/core/budget/draft";
 import { rpc } from "../../lib/rpc";
 import { useTask } from "../../hooks/useTask";
 import { ErrorLine, Note, SavedFile, Working } from "../common/Status";
@@ -11,18 +11,31 @@ import { useApp } from "../../state/app";
 import { Button } from "../ui/Button";
 import { Seg } from "../common/Field";
 
-const KINDS: Array<{ value: DraftKind; label: string }> = [{ value: "travel", label: "여비 정산" }, { value: "purchase", label: "물품 구매" }, { value: "general", label: "일반 지출" }];
+const KINDS = DRAFT_KINDS.map(({ value, label }) => ({ value, label }));
+
+/** 공문의 문서번호·시행일 → "부서-번호(YYYY.MM.DD.)" (적요의 관련 표기) */
+function docRef(a: BudgetAnalysis): string {
+  if (a.related) return a.related;
+  if (!a.doc_number) return "";
+  const d = a.sent_date?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return d ? `${a.doc_number}(${d[1]}.${d[2]}.${d[3]}.)` : a.doc_number;
+}
 
 export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysis: BudgetAnalysis; item: BudgetItemView; amount: number; accountLabel: string }) {
   const { toast } = useApp();
   const [kind, setKind] = useState<DraftKind>(() => draftKindOf(analysis.nature));
-  const [related, setRelated] = useState("");
-  const [place, setPlace] = useState("");
-  const [items, setItems] = useState("");
+  // 관련 공문: 손대기 전엔 읽은 공문 번호. 출장여비의 "관련"은 출장 신청 문서라 비워 둔다 (표본 꼴)
+  const [relatedIn, setRelated] = useState<string | null>(null);
+  const related = relatedIn ?? (kind === "travel" ? "" : docRef(analysis));
+  const [vendor, setVendor] = useState(analysis.vendor ?? "");
+  const [extra, setExtra] = useState<Record<DraftExtra, string>>({ place: "", items: "", headcount: "", target: "", method: "" });
+  const setX = (k: DraftExtra, v: string) => setExtra((e) => ({ ...e, [k]: v }));
   const today = new Date().toISOString().slice(0, 10);
-  const d = useMemo(() => buildDraft({
-    kind, title: analysis.title, related, period: analysis.period, place, items, amount, account: accountLabel, subject: subjectName(item.name), date: today,
-  }), [kind, analysis.title, analysis.period, related, place, items, amount, accountLabel, item.name, today]);
+  const input: DraftInput = useMemo(() => ({
+    kind, title: analysis.title, related, vendor, period: analysis.period, ...extra, amount, account: accountLabel, subject: subjectName(item.name), date: today,
+  }), [kind, analysis.title, analysis.period, related, vendor, extra, amount, accountLabel, item.name, today]);
+  const d = useMemo(() => buildDraft(input), [input]);
+  const kindInfo = DRAFT_KINDS.find((k) => k.value === kind)!;
 
   /** 사람이 고친 건명·적요 (갈래마다 따로 둔다. 없으면 만든 글 그대로) */
   //   base = 고치기 시작할 때 앱이 만든 글. 그 뒤 금액·관련 문서 등이 바뀌어 만든 글이 달라지면 고친 글에 예전 값이 남았다고 알린다
@@ -37,7 +50,7 @@ export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysi
 
   const proposal = useTask<string>();
   const saveProposal = () => void proposal.run(async () => {
-    const markdown = buildProposalMarkdown({ kind, title: mine.title ? mine.title.text.replace(/\s*\(\d{2}\.\d{2}\)$/, "") : analysis.title, related, period: analysis.period, place, items, amount, account: accountLabel, subject: subjectName(item.name), date: today });
+    const markdown = buildProposalMarkdown({ ...input, title: mine.title ? mine.title.text.replace(/\s*\(\d{2}\.\d{2}\)$/, "") : analysis.title });
     const r = await rpc("generate_hwpx", { markdown, preset: "official" });
     if (!r.output_path) throw new Error("품의서 초안을 저장하지 못했습니다. 다시 눌러 보세요.");
     return r.output_path;
@@ -58,16 +71,14 @@ export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysi
         <b>결의서 입력 초안</b>
         <span className="kd-small kd-muted">회계 시스템에 옮겨 적을 글</span>
       </div>
-      <Seg label="지출 갈래" value={kind} onChange={setKind} options={KINDS} />
-      {kind === "travel" && (
-        <div className="kd-fieldgrid">
-          <label className="kd-field"><span className="kd-label">관련 문서 (출장 신청)</span><input className="kd-input" value={related} onChange={(e) => setRelated(e.target.value)} placeholder="예: 가온지원과-1234(2026.11.04.)" /></label>
-          <label className="kd-field"><span className="kd-label">출장지</span><input className="kd-input" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="예: 가온캠퍼스" /></label>
-        </div>
-      )}
-      {kind === "purchase" && (
-        <label className="kd-field"><span className="kd-label">구입품목 요약</span><input className="kd-input" value={items} onChange={(e) => setItems(e.target.value)} placeholder="예: 진행문서화일 및 각종 문구류 77개" /></label>
-      )}
+      <Seg label="지출 유형" value={kind} onChange={setKind} options={KINDS} cols={3} />
+      <div className="kd-fieldgrid">
+        <label className="kd-field"><span className="kd-label">{kind === "travel" ? "관련 문서 (출장 신청)" : "관련 공문번호"}</span><input className="kd-input" value={related} onChange={(e) => setRelated(e.target.value)} placeholder="예: 가온지원과-1234(2026.11.04.)" /></label>
+        <label className="kd-field"><span className="kd-label">{kind === "service" ? "계약상대자 (거래처)" : kind === "paper" ? "거래처 (학회)" : "거래처"}</span><input className="kd-input" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="예: 가온상사" /></label>
+        {kindInfo.extras.map((x) => (
+          <label key={x.key} className="kd-field"><span className="kd-label">{x.label}</span><input className="kd-input" value={extra[x.key]} inputMode={x.key === "headcount" ? "numeric" : undefined} onChange={(e) => setX(x.key, e.target.value)} placeholder={x.placeholder} /></label>
+        ))}
+      </div>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <label className="kd-label" htmlFor="vd-title">건명</label>
@@ -91,7 +102,8 @@ export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysi
             <button type="button" className="kd-link kd-small" onClick={() => stale.forEach(reset)}>바뀐 값으로 다시 만들기</button>
           </Note>
         )}
-        <p className="kd-small kd-muted">건명·적요는 고쳐 쓸 수 있습니다. 고친 글은 갈래(여비 정산·물품 구매·일반 지출)마다 따로 남고, 복사하면 고친 글이 복사됩니다.</p>
+        <p className="kd-small kd-muted">건명·적요는 고쳐 쓸 수 있습니다. 고친 글은 지출 유형마다 따로 남고, 복사하면 고친 글이 복사됩니다. {draftKindLabel(kind)} 꼴은 일반적인 짜임이며 기관 서식이 우선합니다.</p>
+        <div><Button size="sm" variant="secondary" onClick={() => void copy(buildSummary(input, { title, memo, checklist: d.checklist }), "전체 요약")} data-tip="유형·건명·금액·과목·거래처·관련 공문·적요·증빙 목록을 한 번에"><ClipboardList size={13} /> 전체 요약 복사</Button></div>
       </div>
       <div className="flex flex-col gap-1.5">
         {proposal.busy ? <Working label="품의서 초안을 만드는 중" /> : (
