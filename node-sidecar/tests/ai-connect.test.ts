@@ -155,6 +155,17 @@ describe('구독 계정 — 앱 쪽 규칙', () => {
     expect(getSettings().ai.codex.cli_path).toBe('');
   });
 
+  it('1차로 가린 뒤에도 개인정보 꼴(붙임표 없는 주민번호·띄어 쓴 카드번호)이 남으면 보내지 않는다', async () => {
+    await useClaude({ allow_subscription: true });
+    forgetLogins();
+    const sentBefore = entries().filter((e) => e.kind === 'stdin').length;
+    const netBefore = netLogSnapshot().external_sent;
+    await expect(ask({ messages: [{ role: 'user', content: '민원인 9001011234567, 카드 1234 5678 9012 3456 확인' }], signal: signal(), stream: false }))
+      .rejects.toThrow(/외부 AI로 보내지 않았습니다.*주민·외국인등록번호 1곳·카드번호 1곳/);
+    expect(entries().filter((e) => e.kind === 'stdin').length).toBe(sentBefore);
+    expect(netLogSnapshot().external_sent).toBe(netBefore);
+  });
+
   it('허용하면 외부 AI로 보고 보내기 전에 개인정보를 가린다(system 까지). 통신 기록에 프로그램 이름으로 남는다', async () => {
     await useClaude({ allow_subscription: true });
     forgetLogins();

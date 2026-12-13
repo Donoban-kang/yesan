@@ -6,6 +6,7 @@
 
 import type { OcrPageLines } from 'kordoc';
 import type { ReceiptFields, ReceiptItem, ReceiptValue } from '../../types/rpc-contract.js';
+import { fixOcrDigits } from '../ocr/digits.js';
 
 export interface ReceiptLine {
   text: string;
@@ -44,8 +45,9 @@ export function linesFromOcr(page: Pick<OcrPageLines, 'lines'>): ReceiptLine[] {
   }
   return rows.map((r) => {
     r.sort((a, b) => a.box.x - b.box.x);
-    const cells = r.map((p) => p.text.trim());
-    return { text: cells.join(' '), cells, confidence: r.reduce((s, p) => s + p.confidence, 0) / r.length, height: Math.max(...r.map((p) => p.box.h)) };
+    // 스캔에서 글자로 잘못 읽힌 금액 숫자를 되돌린다 (조각마다, 조각을 이은 줄에서 한 번 더: 곱하기는 조각 사이에 걸친다)
+    const cells = r.map((p) => fixOcrDigits(p.text.trim()));
+    return { text: fixOcrDigits(cells.join(' ')), cells, confidence: r.reduce((s, p) => s + p.confidence, 0) / r.length, height: Math.max(...r.map((p) => p.box.h)) };
   });
 }
 
