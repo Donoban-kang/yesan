@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { AppWindow, ClipboardCopy, ClipboardList, FileDown, ListChecks, RotateCcw } from "lucide-react";
 import type { BudgetAnalysis, BudgetItemView } from "../../lib/contract";
-import { DRAFT_KINDS, buildCopyFields, buildDraft, buildProposalMarkdown, buildSummary, draftKindLabel, draftKindOf, subjectName, type DraftExtra, type DraftInput, type DraftKind } from "../../../node-sidecar/src/core/budget/draft";
+import { DRAFT_KINDS, buildCommitmentMarkdown, buildCopyFields, buildDraft, buildProposalMarkdown, buildSummary, draftKindLabel, draftKindOf, subjectName, type DraftExtra, type DraftInput, type DraftKind } from "../../../node-sidecar/src/core/budget/draft";
 import { errorText, invokeCmd, rpc } from "../../lib/rpc";
 import { useTask } from "../../hooks/useTask";
 import { ErrorLine, Note, SavedFile, Working } from "../common/Status";
@@ -53,6 +53,14 @@ export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysi
     const markdown = buildProposalMarkdown({ ...input, title: mine.title ? mine.title.text.replace(/\s*\(\d{2}\.\d{2}\)$/, "") : analysis.title });
     const r = await rpc("generate_hwpx", { markdown, preset: "official" });
     if (!r.output_path) throw new Error("품의서 초안을 저장하지 못했습니다. 다시 눌러 보세요.");
+    return r.output_path;
+  });
+
+  const commitment = useTask<string>();
+  const saveCommitment = () => void commitment.run(async () => {
+    const markdown = buildCommitmentMarkdown({ ...input, title_text: title, memo, lines: [{ detail: item.detail, subject: subjectName(item.name), amount }] });
+    const r = await rpc("generate_hwpx", { markdown, preset: "report" });
+    if (!r.output_path) throw new Error("원인행위서 초안을 저장하지 못했습니다. 다시 눌러 보세요.");
     return r.output_path;
   });
 
@@ -110,12 +118,16 @@ export function VoucherDraft({ analysis, item, amount, accountLabel }: { analysi
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        {proposal.busy ? <Working label="품의서 초안을 만드는 중" /> : (
-          <div><Button size="sm" variant="secondary" onClick={saveProposal}><FileDown size={13} /> 품의서 초안 HWPX로 저장</Button></div>
+        {proposal.busy || commitment.busy ? <Working label={proposal.busy ? "품의서 초안을 만드는 중" : "원인행위서 초안을 만드는 중"} /> : (
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="secondary" onClick={saveProposal}><FileDown size={13} /> 품의서 초안 HWPX로 저장</Button>
+            <Button size="sm" variant="secondary" onClick={saveCommitment} data-tip="회계연도·건명·금액·거래처·관련 공문·적요를 표로, 예산과목을 아래 표로"><FileDown size={13} /> 원인행위서 초안 HWPX로 저장</Button>
+          </div>
         )}
-        <ErrorLine message={proposal.error} />
+        <ErrorLine message={proposal.error || commitment.error} />
         {proposal.result && <SavedFile path={proposal.result} label="품의서 초안을 저장했습니다. 기관 서식에 옮기거나 편집기에서 다듬으세요" />}
-        <p className="kd-small kd-muted">기안문 꼴(1. 가.)로 건명·금액(숫자와 한글)·예산과목을 채우고, 모르는 값은 ○○로 비워 둡니다.</p>
+        {commitment.result && <SavedFile path={commitment.result} label="원인행위서 초안을 저장했습니다. 결의번호는 회계 시스템에서 받습니다" />}
+        <p className="kd-small kd-muted">품의서는 기안문 꼴(1. 가.), 원인행위서는 표 꼴입니다. 건명·금액(숫자와 한글)·예산과목을 채우고, 모르는 값은 ○○로 비워 둡니다. 내부 검토용 초안이며 실제 원인행위는 회계 시스템에서 합니다.</p>
       </div>
       <details>
         <summary className="kd-label flex cursor-pointer items-center gap-1"><ListChecks size={14} aria-hidden="true" /> 증빙 확인표 ({d.checklist.length})</summary>

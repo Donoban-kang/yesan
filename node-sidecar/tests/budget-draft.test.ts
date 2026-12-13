@@ -147,6 +147,39 @@ describe('품의서 기안문 초안 (F-10)', () => {
     expect(back.success && back.markdown).toContain('일반수용비');
   }, 30_000);
 
+  it('원인행위서 초안: 기본 칸 표·예산 표(합계)·적요, 결의번호는 비우고 모르는 값은 ○○', async () => {
+    const { buildCommitmentMarkdown } = await import('../src/core/budget/draft.js');
+    const md = buildCommitmentMarkdown({ kind: 'print', title: '결과 자료집', vendor: '가온인쇄', amount: 500_000, account: '대학회계', subject: '일반수용비', date: '2026-12-13' });
+    expect(md.split('\n')[0]).toBe('# 지출원인행위서 (초안)');
+    expect(md).toContain('| 회계연도 | 2026회계연도 대학회계 |');
+    expect(md).toContain('| 결의번호 | (회계 시스템에서 부여) |');
+    expect(md).toContain('| 예산부서 | ○○ |');
+    expect(md).toContain('| 금액 | 금500,000원(금오십만원) |');
+    expect(md).toContain('| ○○ | 일반수용비 | 500,000 |');
+    expect(md).toContain('| 합계 |  | 500,000 |');
+    expect(md).toMatch(/^\| 적요 \| 1\. 건 명: .*3\. 거래처: 가온인쇄/m);
+    expect(md).not.toContain('## 적요');
+    const two = buildCommitmentMarkdown({ kind: 'general', amount: 300, lines: [{ detail: '가온 세부', subject: '여비', amount: 100 }, { subject: '수용비', amount: 200 }], title_text: '고친 | 건명' });
+    expect(two).toContain('| 합계 |  | 300 |');
+    expect(two).toContain('| 건명 | 고친 \\| 건명 |');
+  });
+
+  it('원인행위서 초안이 HWPX 로 만들어진다 (보고서 꼴)', async () => {
+    const { buildCommitmentMarkdown } = await import('../src/core/budget/draft.js');
+    const { call, setupEnv } = await import('./doc-helpers.js');
+    const env = setupEnv();
+    const { join } = await import('node:path');
+    const out = join(env.work, '원인행위서 초안.hwpx');
+    const md = buildCommitmentMarkdown({ kind: 'meeting', title: '가온 협의회 개최 안내', headcount: 10, amount: 200_000, account: '대학회계', subject: '회의비', date: '2026-12-13' });
+    const r = await call('generate_hwpx', { markdown: md, preset: 'report', output_path: out, no_usage: true });
+    expect(r.output_path).toBe(out);
+    const { parse } = await import('kordoc');
+    const { readFileSync } = await import('node:fs');
+    const back = await parse(readFileSync(out));
+    expect(back.success && back.markdown).toContain('회의비');
+    expect(back.success && back.markdown).toContain('결의번호');
+  }, 30_000);
+
   it('고친 건명에서 끝의 지출일 표시만 뗀다', () => {
     expect(stripDateTail('가온 행사 지출(11.23)')).toBe('가온 행사 지출');
     expect(stripDateTail('가온 행사 지출')).toBe('가온 행사 지출');
