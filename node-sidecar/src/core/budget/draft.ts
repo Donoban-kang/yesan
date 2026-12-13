@@ -270,6 +270,51 @@ export function buildCopyFields(p: DraftInput, d: { title: string; memo: string 
   ].filter((f) => f.value);
 }
 
+/** 원인행위서 초안 (내부 검토용 HWPX, generate_hwpx 보고서 꼴) — 회계 시스템의 원인행위서 칸 차례를 따른 표 두 개(기본 칸·예산 줄).
+ *  적요는 기본 칸 표의 한 칸이다. 결의번호는 회계 시스템이 매기므로 비우고, 모르는 값은 "○○"로 둔다(지어내지 않음). 실제 원인행위서는 회계 시스템에서 작성·결재한다 */
+export function buildCommitmentMarkdown(p: DraftInput & {
+  fiscal_year?: number; dept?: string; memo?: string; title_text?: string;
+  lines?: Array<{ detail?: string; subject: string; amount: number }>;
+}): string {
+  const amount = Math.round(p.amount);
+  const cell = (v?: string) => (clean(v) || '○○').replace(/\|/g, '\\|');
+  const year = p.fiscal_year || (p.date && /^\d{4}/.test(p.date) ? Number(p.date.slice(0, 4)) : undefined);
+  const lines = p.lines?.length ? p.lines : [{ detail: '', subject: clean(p.subject), amount }];
+  const account = clean(p.account) || '○○회계';
+  const title = clean(p.title_text) || buildDraft(p).title;
+  const memo = clean(p.memo) || buildDraft(p).memo;
+  const rows: Array<[string, string]> = [
+    ['회계연도', year ? `${year}회계연도 ${account}` : `○○회계연도 ${account}`],
+    ['결의번호', '(회계 시스템에서 부여)'],
+    ['발의일자', p.date ? p.date.replace(/-/g, '. ') + '.' : '○○'],
+    ['예산부서', cell(p.dept)],
+    ['지출 유형', draftKindLabel(p.kind)],
+    ['건명', cell(title)],
+    ['금액', `금${won(amount)}원(금${koreanAmount(amount)}원)`],
+    ['거래처', cell(p.vendor)],
+    ['관련 공문', cell(p.related)],
+    // 적요는 칸에 넣는다 (본문 문단이면 "1. 관련"이 번호 목록으로 읽혀 □ 로 바뀐다)
+    ['적요', cell(memo)],
+  ];
+  const sum = lines.reduce((n, l) => n + Math.round(l.amount), 0);
+  return [
+    '# 지출원인행위서 (초안)',
+    '',
+    '| 구분 | 내용 |',
+    '| --- | --- |',
+    ...rows.map(([k, v]) => `| ${k} | ${v} |`),
+    '',
+    '## 예산',
+    '',
+    '| 세부사업 | 예산과목 | 금액(원) |',
+    '| --- | --- | --- |',
+    ...lines.map((l) => `| ${cell(l.detail)} | ${cell(l.subject)} | ${won(l.amount)} |`),
+    `| 합계 |  | ${won(sum)} |`,
+    '',
+    '※ 내부 검토용 초안입니다. 실제 원인행위서는 기관 회계 시스템에서 작성·결재하고, 칸 이름과 차례는 기관 서식이 우선합니다.',
+  ].join('\n');
+}
+
 /** 건명 끝의 "(MM.DD)" 지출일 표시를 뗀다 (사용자가 고친 건명으로 품의서 초안을 만들 때) */
 export function stripDateTail(title: string): string {
   return title.replace(/\s*\(\d{2}\.\d{2}\)\s*$/, '').trim();
