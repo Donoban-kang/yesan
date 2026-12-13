@@ -7,7 +7,8 @@ import {
 } from '../../core/budget/index.js';
 import { guideAdd, guideClause, guideFind, guideList, guideRemove } from '../../core/budget/guide.js';
 import { budgetSettings, yearOf } from '../../core/budget/settings.js';
-import { loadBook } from '../../core/budget/store.js';
+import { loadBook, serial } from '../../core/budget/store.js';
+import { cryptDisable, cryptEnable, cryptStatus, cryptUnlock } from '../../core/budget/book-crypt.js';
 import { budgetBundle } from '../../core/budget/bundle.js';
 import { budgetPrecheck, budgetPrecheckRecord, budgetPrecheckSave, purgeByPolicy } from '../../core/budget/precheck-run.js';
 import { deleteRecord, getRecord, listRecords, purgeRecords } from '../../core/budget/precheck-store.js';
@@ -106,6 +107,10 @@ export function registerBudget(router: RpcRouter): void {
     }, signal);
   }, { heavy: true });
   reg('budget_export', (p) => budgetExport({ year: year(p), output_path: optPath(p.output_path) }));
+  reg('budget_crypt_status', () => cryptStatus());
+  reg('budget_crypt_enable', () => serial(() => cryptEnable()));
+  reg('budget_crypt_disable', () => serial(() => cryptDisable()));
+  reg('budget_crypt_unlock', (p) => serial(() => cryptUnlock(str(p.recovery_key) ?? '')));
   reg('budget_guide_list', () => guideList());
   reg('budget_guide_add', (p, signal) => guideAdd(reqPaths(p.paths), signal), { heavy: true });
   reg('budget_guide_remove', (p) => guideRemove(id(p.id)));

@@ -231,6 +231,14 @@ export interface RpcMethods {
   budget_evidence: [{ path: string; voucher?: BudgetVoucherFacts }, BudgetEvidenceResult];
   /** 예산 현황·지출 대장 엑셀 (시트 두 장) */
   budget_export: [{ year?: number; output_path?: string }, { output_path: string; items: number; entries: number }];
+  /** 장부 암호화 상태 (켤 수 있나·켜졌나·복구 키가 필요한가) */
+  budget_crypt_status: [Record<string, never>, BudgetCryptStatus];
+  /** 장부 암호화 켜기: 복구 키는 이때 한 번만 돌려준다 */
+  budget_crypt_enable: [Record<string, never>, { recovery_key: string; files: number }];
+  /** 장부 암호화 끄기: 장부를 평문으로 다시 쓰고 키 파일을 지운다 */
+  budget_crypt_disable: [Record<string, never>, { files: number }];
+  /** 복구 키로 장부 열기 (PC 교체·재설치 뒤): 이 PC 의 앱 키로 다시 감싼다 */
+  budget_crypt_unlock: [{ recovery_key: string }, BudgetCryptStatus];
   /** 기관 규정·지침 (조항으로 나눠 이 PC 에 둔 것) */
   budget_guide_list: [Record<string, never>, BudgetGuide[]];
   /** 규정 파일을 읽어 조항으로 나눠 둔다 (같은 파일은 새로 읽어 바꿈) */
@@ -806,6 +814,14 @@ export interface BudgetAnalysis {
 }
 
 /** 나눠 반영 결과 */
+export interface BudgetCryptStatus {
+  /** 이 PC 에 앱 키가 있어 켤 수 있다 (Windows 앱) */
+  available: boolean;
+  enabled: boolean;
+  /** 켜져 있는데 이 PC 의 앱 키로 못 푼다 → 복구 키 필요 */
+  locked: boolean;
+}
+
 export interface BudgetSplitResult {
   entries: BudgetEntry[];
   /** 바뀐 과목 (같은 과목 여러 줄은 하나로) */

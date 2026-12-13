@@ -7,6 +7,8 @@ import { rankClauses, splitClauses } from "../../node-sidecar/src/core/budget/gu
 import type { BudgetBundleDoc, BudgetGuide, BudgetPrecheckRecord } from "./contract";
 import { buildRecord, summaryOf } from "../../node-sidecar/src/core/budget/precheck-record";
 
+const mockCrypt = { available: true, enabled: false, locked: false };
+
 /** 미리보기용 가상 규정 (실제 규정 아님) */
 const MOCK_RULE = [
   "제1장 총칙",
@@ -300,6 +302,11 @@ export const budgetHandlers: H = {
     if (!c) throw new Error("조항을 찾지 못했습니다.");
     return c;
   },
+  // 장부 암호화 (미리보기: 켤 수 있는 Windows 앱처럼, 복구 키는 가상)
+  budget_crypt_status: () => ({ ...mockCrypt }),
+  budget_crypt_enable: async () => { await wait(300); mockCrypt.enabled = true; return { recovery_key: "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567", files: 1 }; },
+  budget_crypt_disable: async () => { await wait(300); mockCrypt.enabled = false; mockCrypt.locked = false; return { files: 1 }; },
+  budget_crypt_unlock: (p) => { if (p.recovery_key.replace(/[\s-]/g, "").length !== 32) throw new Error("복구 키 모양이 아닙니다. 켤 때 받은 32자(4자씩 붙임표)를 그대로 넣으세요."); mockCrypt.locked = false; return { ...mockCrypt }; },
   budget_export: async () => { await wait(300); return { output_path: "/Users/kim/Documents/KnuDoc AI 결과/예산현황_2026_20261113.xlsx", items: items.length, entries: entries.length }; },
 };
 

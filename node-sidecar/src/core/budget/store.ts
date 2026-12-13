@@ -1,5 +1,6 @@
 /** 예산 장부 저장 — 앱 데이터 budget/<회계연도>.json { version: 1, year, items, entries, imports } (이 PC 에만)
  *
+ * 설정에서 장부 암호화를 켜면 파일 내용은 암호문이다(book-crypt.ts).
  * 읽고 고쳐 쓰기는 한 줄로 세운다(반영 두 번이 겹쳐도 서로 덮지 않게). 깨진 파일은 옆에 남기고 새로 시작한다.
  */
 
@@ -9,6 +10,7 @@ import { basename, join } from 'node:path';
 import type { BudgetEntry, BudgetItem } from '../../types/rpc-contract.js';
 import { dataDir, renameRetry } from '../../infra/config.js';
 import { logger } from '../../infra/logger.js';
+import { decodeBook, encodeBook } from './book-crypt.js';
 
 export interface BudgetFile {
   version: 1;
@@ -38,8 +40,10 @@ export async function loadBook(year: number): Promise<BudgetFile> {
     // 잠깐 못 읽은 것(백신이 쥠)을 깨진 것으로 보고 새로 시작하면 지출 기록이 사라진다
     throw new Error(`예산 장부 파일을 읽지 못했습니다(${err.code ?? err}). 잠시 뒤 다시 시도하세요.`);
   });
+  // 암호화한 장부를 풀지 못하면 거절한다 (깨진 파일로 옮기고 새로 시작하면 지출 기록이 사라진다)
+  const plain = decodeBook(text);
   try {
-    const j = JSON.parse(text) as Partial<BudgetFile>;
+    const j = JSON.parse(plain) as Partial<BudgetFile>;
     return {
       version: 1,
       year,
@@ -69,6 +73,6 @@ export async function saveBook(book: BudgetFile): Promise<void> {
   await mkdir(budgetDir(), { recursive: true });
   const f = fileOf(book.year);
   const tmp = `${f}.tmp`;
-  await writeFile(tmp, JSON.stringify(book, null, 2), 'utf-8');
+  await writeFile(tmp, encodeBook(JSON.stringify(book, null, 2)), 'utf-8');
   await renameRetry(tmp, f);
 }

@@ -1,4 +1,4 @@
-/** 예산과 회계 — 회계연도, 회계 구분(이름·공문 단서 낱말), 집행률 경고 기준, 잔액 초과 막기, 거래 성격 규칙 */
+/** 예산과 회계 — 회계연도, 회계 구분(이름·공문 단서 낱말), 집행률 경고 기준, 잔액 초과 막기, 거래 성격 규칙, 장부 암호화 */
 
 import { useEffect, useMemo, useState } from "react";
 import { Save } from "lucide-react";
@@ -12,6 +12,7 @@ import { REQUIRED_DOC_KINDS, REQUIRED_DOC_LABEL, defaultDocsOf } from "../../../
 import { Note } from "../common/Status";
 import { Advanced, UnsavedBadge, useDirtyMark } from "./dirty";
 import { GuideList } from "./GuideList";
+import { BookCrypt } from "./BookCrypt";
 
 type B = Settings["budget"];
 const words = (s: string) => s.split(/[,，]+/).map((w) => w.trim()).filter(Boolean);
@@ -118,6 +119,7 @@ export function BudgetSection() {
         <GuideList />
         {b.year && (b.year < 2000 || b.year > 2100) ? <Note tone="warn">회계연도는 네 자리 연도로 적으세요.</Note> : null}
         <div><Button onClick={() => void save()} disabled={saving || !changed}><Save size={14} /> {saving ? "저장하는 중" : "저장"}</Button></div>
+        <BookCrypt />
       </div>
     </Section>
   );
