@@ -4,6 +4,7 @@
 import { DEFAULT_REDACT_RULES } from 'kordoc';
 import { redactMarkdown } from '../../core/redact/rules.js';
 import { maskNames } from '../../core/redact/names.js';
+import { residualPii, residualSummary } from '../../core/redact/residual.js';
 
 /** 외부 AI 로 나가는 글: kordoc 기본 규칙(주민·전화·전자우편·카드·계좌·외국인·여권·운전면허)에 주소까지. 이름은 문서 뜻을 망가뜨려 두지 않는다 */
 const CLOUD_RULES = [...DEFAULT_REDACT_RULES, 'address' as const];
@@ -148,7 +149,11 @@ export async function ask(opts: AskOptions): Promise<{ text: string; redacted: n
       return n.text;
     };
     messages = messages.map((m) => ({ ...m, content: hide(m.content) }));
-    if (system && (p.id === 'claude-code' || p.id === 'codex' || p.id === 'gemini-cli')) system = hide(system);
+    const sysOut = Boolean(system && (p.id === 'claude-code' || p.id === 'codex' || p.id === 'gemini-cli'));
+    if (sysOut) system = hide(system!);
+    // 2차 검사: 가린 뒤에도 개인정보로 보이는 것(1차와 다른 엄격한 꼴)이 하나라도 남았으면 보내지 않는다
+    const left = residualPii([...messages.map((m) => m.content), ...(sysOut && system ? [system] : [])].join('\n'));
+    if (left.length) throw new Error(`${RESIDUAL_BLOCKED} (${residualSummary(left)})`);
   }
   // 답 길이 상한: 서버가 max_tokens 를 무시하거나 모델이 같은 말을 끝없이 되풀이하면 수십만 자가 온다.
   // 그 글이 미리보기·검사로 넘어가면 엔진이 몇 분씩 멈춰 다른 일(문서 열기·편집기)까지 못 한다 → 넘으면 그 자리에서 끊는다
@@ -183,6 +188,8 @@ export async function ask(opts: AskOptions): Promise<{ text: string; redacted: n
   if (over || text.length > cap) throw new Error(ANSWER_TOO_LONG);
   return { text, redacted, ...(truncated ? { truncated: true } : {}) };
 }
+
+export const RESIDUAL_BLOCKED = '외부 AI로 보내지 않았습니다. 가린 뒤에도 개인정보로 보이는 것이 남아 있습니다. 문서에서 그 부분을 지우거나 가린 뒤 다시 보내거나, 설정 › AI 연결에서 이 PC 또는 기관 AI 서버를 고르세요';
 
 export const ANSWER_TOO_LONG = 'AI 답이 끝없이 길어져 멈췄습니다. 같은 말을 되풀이했을 수 있습니다. 다시 시도하거나 다른 모델로 바꿔 보세요.';
 
